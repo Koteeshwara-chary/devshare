@@ -1,0 +1,15 @@
+{
+  "name": "devshare",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Securely share local development servers over the internet",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "gateway": "npm --workspace apps/gateway run dev",
+    "agent": "npm --workspace apps/agent run dev",
+    "test": "npm run test --workspaces"
+  }
+}
