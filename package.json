@@ -8,8 +8,8 @@
     "packages/*"
   ],
   "scripts": {
-    "gateway": "npm --workspace apps/gateway run dev",
-    "agent": "npm --workspace apps/agent run dev",
+    "gateway": "npm --workspace @devshare/gateway run dev",
+    "agent": "npm --workspace @devshare/agent run dev",
     "test": "npm run test --workspaces"
   }
 }

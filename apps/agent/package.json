@@ -1,0 +1,12 @@
+{
+  "name": "@devshare/agent",
+  "version": "0.1.0",
+  "main": "src/cli.js",
+  "scripts": {
+    "dev": "node src/cli.js"
+  },
+  "dependencies": {
+    "@devshare/protocol": "0.1.0",
+    "ws": "^8.18.3"
+  }
+}
