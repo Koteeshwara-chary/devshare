@@ -17,15 +17,24 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # The hosts-file and elevation code is platform-specific, so it is
-        # worth running everywhere rather than on Linux alone.
-        os: [ubuntu-latest, windows-latest, macos-latest]
-        node: ['20', '22']
+        # The hosts-file, elevation and certificate code is platform-specific,
+        # so every OS runs. Only Linux repeats across Node versions: a second
+        # Node on Windows and macOS re-tested the same code paths, and macOS
+        # arm64 runners queue badly when asked for two jobs at once.
+        include:
+          - os: ubuntu-latest
+            node: '20'   # lowest version `engines` claims to support
+          - os: ubuntu-latest
+            node: '22'
+          - os: windows-latest
+            node: '22'
+          - os: macos-latest
+            node: '22'
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: ${{ matrix.node }}
           cache: npm
@@ -44,9 +53,9 @@ jobs:
     name: package is self-contained
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: '22'
           cache: npm
