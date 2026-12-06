@@ -1,4 +1,5 @@
 const http = require('http');
+const https = require('https');
 const WebSocket = require('ws');
 
 const {
@@ -10,11 +11,13 @@ class DevShareAgent {
   constructor({
     gatewayUrl,
     sessionId,
-    localPort
+    shareKey,
+    localUrl
   }) {
     this.gatewayUrl = gatewayUrl;
     this.sessionId = sessionId;
-    this.localPort = localPort;
+    this.shareKey = shareKey;
+    this.localUrl = new URL(localUrl);
   }
 
   connect() {
@@ -31,7 +34,9 @@ class DevShareAgent {
 
       this.socket.send(
         encodeMessage('register', {
-          sessionId: this.sessionId
+          sessionId: this.sessionId,
+          shareKey: this.shareKey,
+          localUrl: this.localUrl.toString()
         })
       );
     });
@@ -66,13 +71,17 @@ class DevShareAgent {
       'base64'
     );
 
-    const request = http.request(
+    const requestClient = this.localUrl.protocol === 'https:' ? https : http;
+    const request = requestClient.request(
       {
-        hostname: '127.0.0.1',
-        port: this.localPort,
+        hostname: this.localUrl.hostname,
+        port: this.localUrl.port || 80,
         path: message.path,
         method: message.method,
-        headers: message.headers
+        headers: {
+          ...message.headers,
+          host: this.localUrl.host
+        }
       },
       response => {
         const chunks = [];

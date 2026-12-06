@@ -43,10 +43,9 @@ deployment.
 
 ## Current limitations
 
-- The gateway currently runs locally on `http://localhost:8080`.
-- TLS, authentication, and access control are not implemented yet.
-- The public browser-facing gateway and tunnel handling are still under development; gateway startup is not functional until that integration is completed.
-- The protocol package entry point also needs to be aligned with its current source file.
+- The gateway currently runs locally on `http://localhost:8080`; deploy it behind HTTPS/WSS for internet use.
+- Sessions are in-memory and share keys expire only when the gateway restarts or the agent disconnects.
+- The receiver proxy is an MVP and may need additional handling for absolute asset URLs, WebSockets, and streaming responses.
 
 ## Getting started
 
@@ -72,6 +71,16 @@ Start the agent in a third terminal:
 
 ```bash
 npm run agent
+```
+
+The browser UI at `http://localhost:8080` creates a share session and displays
+the share key plus the agent command. Run that command on the sharer's machine,
+then give the key to the receiver. The receiver enters it in the same UI.
+
+For the current CLI directly:
+
+```bash
+node apps/agent/src/cli.js <local-url> <session-id> <share-key> [gateway-url]
 ```
 
 The gateway and agent are currently intended for local development and are

@@ -1,33 +1,13 @@
-const crypto = require('crypto');
-
 const DevShareAgent = require('./agent');
 
-const localPort =
-  Number(process.argv[2]) || 3000;
+const [localUrl, sessionId, shareKey, gatewayUrl = 'ws://localhost:8080'] = process.argv.slice(2);
 
-const sessionId =
-  crypto.randomBytes(4).toString('hex');
+if (!localUrl || !sessionId || !shareKey) {
+  console.error('Usage: node apps/agent/src/cli.js <local-url> <session-id> <share-key> [gateway-url]');
+  process.exit(1);
+}
 
-console.log('');
-console.log('==========================');
-console.log('       DevShare');
-console.log('==========================');
-console.log('');
+console.log(`[Agent] Sharing ${localUrl}`);
+console.log(`[Agent] Connecting to ${gatewayUrl}`);
 
-console.log(
-  `Local server : localhost:${localPort}`
-);
-
-console.log(
-  `Session      : ${sessionId}`
-);
-
-console.log('');
-
-const agent = new DevShareAgent({
-  gatewayUrl: 'ws://localhost:8080',
-  sessionId,
-  localPort
-});
-
-agent.connect();
+new DevShareAgent({ gatewayUrl, sessionId, shareKey, localUrl }).connect();

@@ -1,11 +1,13 @@
 const WebSocket = require('ws');
+const crypto = require('crypto');
 
 const {
   decodeMessage
 } = require('@devshare/protocol');
 
 const {
-  createSession,
+  attachSocket,
+  getSession,
   removeSession
 } = require('./sessions');
 
@@ -29,15 +31,28 @@ const attachTunnelServer = (server) => {
       }
 
       if (!session) {
-        if (message.type !== 'register' || !message.sessionId) {
+        if (message.type !== 'register' ||
+            !message.sessionId || !message.shareKey) {
           socket.close(1008, 'Session registration required');
           return;
         }
 
-        session = createSession(
-          message.sessionId,
-          socket
-        );
+        const candidate = getSession(message.sessionId);
+        const keyHash = crypto.createHash('sha256')
+          .update(message.shareKey)
+          .digest('hex');
+
+        if (!candidate || candidate.shareKeyHash !== keyHash) {
+          socket.close(1008, 'Invalid share key');
+          return;
+        }
+
+        if (candidate.socket && candidate.socket !== socket) {
+          candidate.socket.close(1000, 'Replaced by a new agent connection');
+        }
+
+        session = attachSocket(candidate, socket);
+        session.localUrl = message.localUrl || session.localUrl;
 
         console.log(
           `[Tunnel] Session registered: ${session.id}`
@@ -73,6 +88,10 @@ const attachTunnelServer = (server) => {
 
     socket.on('close', () => {
       if (!session) {
+        return;
+      }
+
+      if (session.socket !== socket) {
         return;
       }
 
