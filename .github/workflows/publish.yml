@@ -16,8 +16,8 @@ jobs:
 
     permissions:
       contents: read
-      # Required for npm provenance, which signs the package so consumers can
-      # verify it was built from this repo by this workflow.
+      # Trusted publishing: GitHub mints a short-lived OIDC token that npm
+      # accepts in place of a stored secret. Also signs provenance.
       id-token: write
 
     steps:
@@ -28,6 +28,10 @@ jobs:
           node-version: '22'
           registry-url: 'https://registry.npmjs.org'
           cache: npm
+
+      # Trusted publishing needs npm 11.5.1+; Node 22 ships an older npm.
+      - name: Update npm
+        run: npm install -g npm@latest
 
       - run: npm ci
 
@@ -60,6 +64,6 @@ jobs:
       - name: Publish
         if: github.event_name == 'release' || !inputs.dry_run
         working-directory: dist
+        # No token: npm verifies this exact repo + workflow via OIDC. Long-lived
+        # 2FA-bypass tokens lose publish rights in 2027, so none is used here.
         run: npm publish --access public --provenance
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}

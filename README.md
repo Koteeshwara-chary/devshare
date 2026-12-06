@@ -304,8 +304,11 @@ devshare                     # opens the console
 
 Publishing is automated: create a GitHub release tagged `v0.1.0` and the
 `publish` workflow runs the tests, rebuilds `dist/`, checks the tag matches
-`package.json`, and publishes with npm provenance. It needs an `NPM_TOKEN`
-repository secret (an npm **Automation** token).
+`package.json`, and publishes with npm provenance. It uses npm **trusted
+publishing**, so there is no token to store: after the first manual publish,
+open the package on npmjs.com → **Settings** → **Trusted Publisher** →
+**GitHub Actions**, and enter owner `Koteeshwara-chary`, repository
+`devshare`, workflow `publish.yml`.
 
 To point developers at your gateway without them typing it each time:
 
