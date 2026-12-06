@@ -61,3 +61,45 @@ test('a blip does not throw the user out', () => {
   assert.ok(allowed, 'the miss budget must be named, not inline');
   assert.ok(Number(allowed[1]) >= 2, 'one failed poll must not be enough');
 });
+
+/**
+ * `hidden` is only a UA-stylesheet rule, so any author rule that sets
+ * `display` beats it. `.grid { display: grid }` did exactly that, and every
+ * screen stayed visible however the script toggled the attribute - the
+ * welcome page and the live console were on screen together.
+ */
+test('the hidden attribute actually hides, in every stylesheet', () => {
+  const dirs = [
+    path.join(__dirname, '..', 'apps', 'console', 'public'),
+    path.join(__dirname, '..', 'apps', 'gateway', 'public')
+  ].filter((dir) => fs.existsSync(path.join(dir, 'index.html')));
+
+  assert.ok(dirs.length > 0, 'there should be a page to check');
+
+  for (const dir of dirs) {
+    const markup = fs.readFileSync(path.join(dir, 'index.html'), 'utf8');
+    if (!/\shidden\s*>/.test(markup)) continue; // nothing relies on it
+
+    const css = fs.readFileSync(path.join(dir, 'app.css'), 'utf8');
+    const rule = /\[hidden\][^{]*\{[^}]*display\s*:\s*none\s*!important/.exec(css);
+    assert.ok(
+      rule,
+      `${path.basename(dir)}/app.css must force [hidden] to display:none, ` +
+      'or any class that sets display will override it'
+    );
+  }
+});
+
+test('the guard comes before the rules it has to beat', () => {
+  // Same specificity means source order decides, so !important is doing the
+  // work - but keep it early anyway, where a reader will find it.
+  for (const dir of ['console', 'gateway']) {
+    const file = path.join(__dirname, '..', 'apps', dir, 'public', 'app.css');
+    if (!fs.existsSync(file)) continue;
+    const css = fs.readFileSync(file, 'utf8');
+    const guard = css.indexOf('[hidden]');
+    const grid = css.indexOf('.grid {');
+    if (grid === -1) continue;
+    assert.ok(guard !== -1 && guard < grid, `${dir}/app.css: guard must precede .grid`);
+  }
+});

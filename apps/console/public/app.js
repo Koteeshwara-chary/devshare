@@ -279,7 +279,7 @@ async function refresh() {
   renderHosts(data);
   renderAdminHint(data);
   state.lastState = data;
-  if (!$('share-gateway').value) $('share-gateway').value = data.defaultGateway;
+  $('share-gateway').textContent = data.defaultGateway;
   return data;
 }
 
@@ -295,8 +295,7 @@ $('share-form').addEventListener('submit', async (event) => {
     await api('/api/shares', {
       method: 'POST',
       body: JSON.stringify({
-        target: $('share-target').value.trim(),
-        gateway: $('share-gateway').value.trim()
+        target: $('share-target').value.trim()
       })
     });
     await refresh();

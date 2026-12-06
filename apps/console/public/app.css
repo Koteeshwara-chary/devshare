@@ -82,6 +82,18 @@ body {
   color: var(--muted);
 }
 
+/*
+ * The browser's own `[hidden] { display: none }` comes from the UA
+ * stylesheet, so ANY author rule that sets `display` beats it - `.grid`
+ * below did exactly that. Every screen stayed on screen no matter what the
+ * script set, which showed the welcome page and the live console at once.
+ * Author-level and !important, so adding a display rule can never silently
+ * un-hide something again.
+ */
+[hidden] {
+  display: none !important;
+}
+
 .grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr));

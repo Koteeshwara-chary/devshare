@@ -91,11 +91,40 @@ const normaliseTarget = (input) => {
 };
 
 /** Gateways may be given as http(s) or ws(s); we need both forms. */
+/**
+ * Accept the forms people actually type for a gateway and settle them into
+ * one http(s) origin plus its ws(s) twin.
+ *
+ * A bare host - "devshare-gateway.onrender.com", the easiest thing to paste
+ * out of an address bar - used to pass straight through, producing a
+ * WebSocket URL with no scheme that failed far from the cause. Localhost
+ * gets http, anything else https, because a public gateway on plain http
+ * cannot serve a tunnel to an https page anyway.
+ */
 const normaliseGateway = (input) => {
-  const value = String(input).trim().replace(/\/+$/, '');
-  const httpUrl = value.replace(/^ws(s?):\/\//i, 'http$1://');
-  const wsUrl = httpUrl.replace(/^http/i, 'ws');
-  return { httpUrl, wsUrl };
+  const value = String(input == null ? '' : input).trim().replace(/\/+$/, '');
+  if (!value) throw new Error('Gateway address is required');
+
+  let httpUrl = value.replace(/^ws(s?):\/\//i, 'http$1://');
+
+  if (!/^https?:\/\//i.test(httpUrl)) {
+    if (/^[a-z][a-z0-9+.-]*:\/\//i.test(httpUrl)) {
+      throw new Error(`Gateway must be an http:// or https:// address, not "${value}"`);
+    }
+    const isLocal = /^(localhost|127\.0\.0\.1|\[::1\])(:|$)/i.test(httpUrl);
+    httpUrl = `${isLocal ? 'http' : 'https'}://${httpUrl}`;
+  }
+
+  let parsed;
+  try {
+    parsed = new URL(httpUrl);
+  } catch {
+    throw new Error(`"${value}" is not a valid gateway address`);
+  }
+  if (!parsed.hostname) throw new Error(`"${value}" is not a valid gateway address`);
+
+  httpUrl = parsed.origin;
+  return { httpUrl, wsUrl: httpUrl.replace(/^http/i, 'ws') };
 };
 
 module.exports = { createSession, normaliseTarget, normaliseGateway };

@@ -82,6 +82,14 @@ body {
   color: var(--muted);
 }
 
+/*
+ * The browser's `[hidden] { display: none }` is a UA rule, so any author rule
+ * that sets `display` silently beats it. Keep this above everything else.
+ */
+[hidden] {
+  display: none !important;
+}
+
 .grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr));

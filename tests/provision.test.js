@@ -46,3 +46,40 @@ test('normaliseTarget rejects a non-http scheme instead of mangling it', () => {
   assert.throws(() => normaliseTarget('file:///etc/passwd'), /Unsupported scheme/);
   assert.throws(() => normaliseTarget('ws://localhost:3000'), /Unsupported scheme/);
 });
+
+test('a gateway typed without a scheme still works', () => {
+  // The easiest thing to paste out of an address bar.
+  const bare = normaliseGateway('devshare-gateway.onrender.com');
+  assert.strictEqual(bare.httpUrl, 'https://devshare-gateway.onrender.com');
+  assert.strictEqual(bare.wsUrl, 'wss://devshare-gateway.onrender.com');
+
+  // Localhost is the exception: nobody runs TLS on their own dev gateway.
+  for (const host of ['localhost:8080', '127.0.0.1:8080']) {
+    const local = normaliseGateway(host);
+    assert.match(local.httpUrl, /^http:\/\//, `${host} must not be forced to https`);
+    assert.match(local.wsUrl, /^ws:\/\//);
+  }
+});
+
+test('gateway forms that mean the same thing normalise to one origin', () => {
+  const expected = 'https://devshare-gateway.onrender.com';
+  for (const form of [
+    'https://devshare-gateway.onrender.com',
+    'https://devshare-gateway.onrender.com/',
+    'https://devshare-gateway.onrender.com///',
+    '  https://devshare-gateway.onrender.com  ',
+    'wss://devshare-gateway.onrender.com',
+    'DevShare-Gateway.OnRender.com'
+  ]) {
+    assert.strictEqual(normaliseGateway(form).httpUrl, expected, `${form} should normalise`);
+  }
+});
+
+test('a gateway that is not http(s) is refused, not silently used', () => {
+  for (const bad of ['ftp://evil.example.com', 'file:///etc/passwd']) {
+    assert.throws(() => normaliseGateway(bad), /http:\/\/ or https:\/\//, bad);
+  }
+  for (const empty of ['', '   ', null, undefined]) {
+    assert.throws(() => normaliseGateway(empty), /required/);
+  }
+});
