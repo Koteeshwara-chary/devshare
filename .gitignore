@@ -34,4 +34,4 @@ temp/
 
 # Secrets
 *.pem
-*.key
+*.keydist/

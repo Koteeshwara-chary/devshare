@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DevShare Console</title>
+<link rel="stylesheet" href="/app.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><text y='13' font-size='13'>🔗</text></svg>">
+</head>
+<body>
+
+<header class="masthead">
+  <div class="wrap">
+    <h1>DevShare Console</h1>
+    <p>Running on your machine, so it can reach localhost, open ports and edit your hosts file.</p>
+  </div>
+</header>
+
+<div id="auth-error" class="wrap" hidden>
+  <div class="alert error">
+    <strong>No console token.</strong>
+    Open the link printed in your terminal — it contains the token this page needs.
+  </div>
+</div>
+
+<main class="wrap grid" id="app" hidden>
+
+  <!-- ───────────────────────── Sharer ───────────────────────── -->
+  <section class="card">
+    <div class="card-head">
+      <span class="role-badge role-share">Share</span>
+      <h2>Share a local server</h2>
+    </div>
+
+    <form id="share-form" autocomplete="off">
+      <label for="share-target">Port or URL</label>
+      <input id="share-target" value="3000" placeholder="3000" required>
+      <div id="detected" class="chips" hidden>
+        <span class="chips-label">Detected:</span>
+      </div>
+
+      <label for="share-gateway">Gateway</label>
+      <input id="share-gateway" placeholder="http://localhost:8080" required>
+      <p class="hint">
+        A gateway on localhost only works on this machine. Deploy it to share
+        over the internet.
+      </p>
+
+      <button class="primary" type="submit" id="share-start">Start sharing</button>
+    </form>
+
+    <div id="share-error" class="alert error" hidden></div>
+    <div id="share-list" class="list"></div>
+  </section>
+
+  <!-- ──────────────────────── Receiver ──────────────────────── -->
+  <section class="card">
+    <div class="card-head">
+      <span class="role-badge role-receive">Receive</span>
+      <h2>Open someone's shared server</h2>
+    </div>
+
+    <form id="receive-form" autocomplete="off">
+      <label for="receive-link">Share link or key</label>
+      <input id="receive-link" placeholder="https://gateway/s/KEY" required spellcheck="false">
+
+      <label for="receive-port">Serve locally on port</label>
+      <input id="receive-port" type="number" min="1" max="65535" value="3000">
+
+      <label for="receive-host">
+        Custom hostname <span class="optional">optional</span>
+      </label>
+      <input id="receive-host" placeholder="myapp.local" spellcheck="false">
+      <p class="hint">
+        Adds a hosts-file entry pointing this name at 127.0.0.1, and removes it
+        when you stop. Leave blank to just use
+        <code class="inline">localhost</code>.
+      </p>
+      <p class="hint" id="admin-hint" hidden></p>
+
+      <label class="check">
+        <input type="checkbox" id="receive-https">
+        Serve over HTTPS
+      </label>
+      <p class="hint">
+        Needed for service workers, WebCrypto, camera/mic and
+        <code class="inline">Secure</code> cookies. Uses mkcert when installed,
+        so there is no browser warning.
+      </p>
+
+      <button class="primary" type="submit" id="receive-start">Start receiving</button>
+    </form>
+
+    <div id="receive-error" class="alert error" hidden></div>
+
+    <div id="confirm-public" class="alert warn" hidden>
+      <p id="confirm-text"></p>
+      <div class="confirm-actions">
+        <button class="danger" type="button" id="confirm-yes">Override it anyway</button>
+        <button class="ghost" type="button" id="confirm-no">Cancel</button>
+      </div>
+    </div>
+
+    <div id="receive-list" class="list"></div>
+  </section>
+
+  <!-- ─────────────────────── Hosts file ─────────────────────── -->
+  <section class="card span-all">
+    <div class="card-head">
+      <span class="role-badge role-hosts">System</span>
+      <h2>Hosts entries</h2>
+    </div>
+    <p class="hint" id="hosts-path"></p>
+    <div id="hosts-list" class="list"></div>
+    <button class="ghost" type="button" id="hosts-clean">Remove all DevShare entries</button>
+  </section>
+
+</main>
+
+<script src="/app.js"></script>
+</body>
+</html>

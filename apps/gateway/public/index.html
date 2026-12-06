@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DevShare</title>
+<link rel="stylesheet" href="/__devshare/app.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><text y='13' font-size='13'>🔗</text></svg>">
+</head>
+<body>
+
+<header class="masthead">
+  <div class="wrap">
+    <h1>DevShare</h1>
+    <p>Share a local development server with someone else, without deploying.</p>
+  </div>
+</header>
+
+<main class="wrap grid">
+
+  <!-- ───────────────────────── Sharer ───────────────────────── -->
+  <section class="card" aria-labelledby="share-title">
+    <div class="card-head">
+      <span class="role-badge role-share">Sharer</span>
+      <h2 id="share-title">Share your server</h2>
+    </div>
+
+    <form id="share-form" autocomplete="off">
+      <label for="local-url">Your local dev server</label>
+      <input id="local-url" name="local-url" type="url" required
+             value="http://localhost:3000" placeholder="http://localhost:3000">
+      <p class="hint">The address you open in your own browser while developing.</p>
+    </form>
+
+    <div class="quickstart">
+      <h3>Run this — that's the whole flow</h3>
+      <div class="copyable">
+        <code id="quick-command"></code>
+        <button class="copy" type="button" data-copy="quick-command">Copy</button>
+      </div>
+      <p class="hint">
+        The agent creates the share and prints the link for you. Something has
+        to run on your machine — the gateway can't reach your localhost.
+      </p>
+    </div>
+
+    <p class="hint next-step">
+      It prints your share link and a <strong>Monitor</strong> URL. Open that
+      URL here to watch the share live.
+    </p>
+
+    <div id="share-error" class="alert error" hidden></div>
+
+    <div id="share-result" hidden>
+      <div class="status-row">
+        <span id="status-dot" class="dot"></span>
+        <span id="status-text">Checking…</span>
+        <button id="end-share" class="ghost" type="button">End share</button>
+      </div>
+
+      <div class="step">
+        <h3>Send this link to your collaborator</h3>
+        <div class="copyable">
+          <code id="receiver-url"></code>
+          <button class="copy" type="button" data-copy="receiver-url">Copy</button>
+        </div>
+        <p class="hint">
+          Or give them just the key to paste on the right:
+          <code id="share-key" class="inline"></code>
+        </p>
+        <details id="lan-details" hidden>
+          <summary>Same Wi-Fi instead?</summary>
+          <ul id="lan-list" class="lan-list"></ul>
+        </details>
+      </div>
+
+      <dl class="meta">
+        <div><dt>Requests served</dt><dd id="request-count">0</dd></div>
+        <div><dt>Sharing</dt><dd id="meta-local"></dd></div>
+      </dl>
+    </div>
+  </section>
+
+  <!-- ──────────────────────── Receiver ──────────────────────── -->
+  <section class="card" aria-labelledby="receive-title">
+    <div class="card-head">
+      <span class="role-badge role-receive">Receiver</span>
+      <h2 id="receive-title">Open a shared server</h2>
+    </div>
+
+    <form id="receive-form" autocomplete="off">
+      <label for="receive-key">Share key</label>
+      <input id="receive-key" name="receive-key" required
+             placeholder="Paste the key you were given" spellcheck="false">
+      <p class="hint">Got a full link instead? Just open it — no key needed.</p>
+      <button class="primary" type="submit" id="receive-submit">Connect</button>
+    </form>
+
+    <div id="receive-error" class="alert error" hidden></div>
+    <div id="receive-ok" class="alert ok" hidden></div>
+
+    <div class="explainer">
+      <h3>What you'll see</h3>
+      <p>
+        The developer's running app, proxied live. Links, assets and hot
+        reload work as if the server were your own. Close the tab or
+        <a href="/__devshare-exit">leave the share</a> when you're done.
+      </p>
+    </div>
+  </section>
+
+</main>
+
+<footer class="wrap foot">
+  <p>
+    The gateway must be reachable by both people. Running it on
+    <code>localhost</code> only works on this machine &mdash; deploy it to
+    share over the internet.
+  </p>
+</footer>
+
+<script src="/__devshare/app.js"></script>
+</body>
+</html>

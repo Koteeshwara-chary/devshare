@@ -1,0 +1,15 @@
+{
+  "name": "@devshare/console",
+  "version": "0.1.0",
+  "main": "src/server.js",
+  "scripts": {
+    "dev": "node src/server.js"
+  },
+  "dependencies": {
+    "@devshare/agent": "0.1.0"
+  },
+  "files": [
+    "src",
+    "public"
+  ]
+}

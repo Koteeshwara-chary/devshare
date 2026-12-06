@@ -1,0 +1,435 @@
+'use strict';
+
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+const { URL } = require('url');
+
+const {
+  DevShareAgent,
+  DevShareReceiver,
+  parseShareInput,
+  isPortFree,
+  createSession,
+  normaliseTarget,
+  normaliseGateway,
+  hosts,
+  resolveCertificate
+} = require('@devshare/agent');
+
+const PUBLIC_DIR = path.join(__dirname, '..', 'public');
+
+const MIME = {
+  '.html': 'text/html; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.svg': 'image/svg+xml'
+};
+
+/** Ports worth probing when looking for a dev server to share. */
+const COMMON_DEV_PORTS = [
+  3000, 3001, 3333, 4000, 4200, 4321, 5000, 5173, 5174,
+  8000, 8001, 8080, 8081, 8888, 9000, 1313
+];
+
+const MAX_LOG = 200;
+
+/**
+ * A control panel that runs on the user's own machine.
+ *
+ * The gateway's web UI is a remote origin: it cannot reach localhost, bind a
+ * port, or write the hosts file. This one is same-origin with a local backend,
+ * so it can do all three.
+ */
+class DevShareConsole {
+  constructor({ port = 4040, gateway = 'http://localhost:8080' } = {}) {
+    this.port = port;
+    this.defaultGateway = gateway;
+    // Without this token any page you visit could drive this server.
+    this.token = crypto.randomBytes(24).toString('base64url');
+    this.shares = new Map();
+    this.receives = new Map();
+    this.server = null;
+  }
+
+  get url() {
+    return `http://127.0.0.1:${this.port}/?token=${this.token}`;
+  }
+
+  /* ------------------------------------------------------------ shares */
+
+  async startShare({ target, gateway }) {
+    const localUrl = new URL(normaliseTarget(target));
+    if (!['http:', 'https:'].includes(localUrl.protocol)) {
+      throw new Error('Local target must be http:// or https://');
+    }
+
+    const resolved = normaliseGateway(gateway || this.defaultGateway);
+    const session = await createSession(resolved.httpUrl, localUrl.toString());
+
+    const id = crypto.randomBytes(6).toString('hex');
+    const record = {
+      id,
+      kind: 'share',
+      localUrl: localUrl.toString(),
+      gateway: resolved.httpUrl,
+      sessionId: session.sessionId,
+      shareKey: session.shareKey,
+      receiverUrl: session.receiverUrl,
+      lanUrls: session.lanUrls || [],
+      status: 'connecting',
+      requestCount: 0,
+      startedAt: Date.now(),
+      log: [],
+      error: null
+    };
+
+    const agent = new DevShareAgent({
+      gatewayUrl: resolved.wsUrl,
+      sessionId: session.sessionId,
+      shareKey: session.shareKey,
+      localUrl: localUrl.toString()
+    });
+
+    agent.on('registered', () => { record.status = 'online'; record.error = null; });
+    agent.on('disconnected', () => {
+      if (record.status !== 'stopped') record.status = 'offline';
+    });
+    agent.on('reconnecting', () => {
+      if (record.status !== 'stopped') record.status = 'reconnecting';
+    });
+    agent.on('request', (method, pathname) => {
+      record.requestCount += 1;
+      record.log.unshift({ at: Date.now(), text: `${method} ${pathname}` });
+      record.log.length = Math.min(record.log.length, MAX_LOG);
+    });
+    agent.on('local-error', (error) => {
+      record.error = `Cannot reach ${localUrl.origin}: ${error.code || error.message}`;
+    });
+    agent.on('rejected', (reason) => { record.error = reason; });
+    agent.on('fatal', (reason) => {
+      record.status = 'failed';
+      record.error = reason;
+    });
+
+    record.agent = agent;
+    this.shares.set(id, record);
+    agent.connect();
+    return this.describeShare(record);
+  }
+
+  stopShare(id) {
+    const record = this.shares.get(id);
+    if (!record) throw new Error('No such share');
+    record.status = 'stopped';
+    record.agent.stop();
+    this.shares.delete(id);
+    return { stopped: true };
+  }
+
+  describeShare(record) {
+    const { agent, log, ...rest } = record;
+    return { ...rest, log: log.slice(0, 25) };
+  }
+
+  /* ---------------------------------------------------------- receives */
+
+  async startReceive({ link, gateway, port, hostname, confirmPublic, lan, https, cert, key }) {
+    const { gatewayUrl, shareKey } = parseShareInput(link, gateway || this.defaultGateway);
+
+    let host = null;
+    if (hostname) {
+      host = String(hostname).trim().toLowerCase().replace(/^https?:\/\//, '');
+      if (!hosts.isValidHostname(host)) {
+        throw new Error(`"${hostname}" is not a valid hostname.`);
+      }
+      if (!hosts.isLocalTestName(host) && !confirmPublic) {
+        const error = new Error(
+          hosts.isHstsPreloaded(host)
+            ? `"${host}" is in the browser HSTS preload list. Browsers will ` +
+              'refuse to load it from here no matter what certificate is used, ' +
+              `and mapping it only breaks ${host} for this whole machine. ` +
+              'Use a local-only name such as myapp.local instead.'
+            : `"${host}" is a public domain. Overriding it redirects it to this ` +
+              'machine for every program here until DevShare stops.'
+        );
+        error.needsConfirmation = true;
+        throw error;
+      }
+    }
+
+    const useTls = Boolean(https || cert || key);
+    const localPort = Number(port || (host ? (useTls ? 443 : 80) : 3000));
+    if (!Number.isInteger(localPort) || localPort < 1 || localPort > 65535) {
+      throw new Error(`"${port}" is not a valid port.`);
+    }
+    if (!await isPortFree(localPort)) {
+      throw new Error(`Port ${localPort} is already in use on this machine.`);
+    }
+
+    const tls = useTls
+      ? await resolveCertificate({
+        hostname: host || 'localhost',
+        certPath: cert,
+        keyPath: key
+      })
+      : null;
+
+    const receiver = new DevShareReceiver({
+      gatewayUrl,
+      shareKey,
+      port: localPort,
+      hostname: host,
+      bindAll: Boolean(lan),
+      tls
+    });
+
+    const localUrl = await receiver.start();
+
+    let hostsAdded = false;
+    let cleared = [];
+    if (host) {
+      try {
+        // Prompts for administrator rights only when the direct write fails.
+        const applied = await hosts.addEntryElevated(host, '127.0.0.1', process.pid);
+        cleared = (applied.cleared || []).map((hostname) => ({ hostname }));
+        hostsAdded = true;
+        await hosts.flushDns();
+      } catch (error) {
+        await receiver.stop();
+        throw error;
+      }
+    }
+
+    const id = crypto.randomBytes(6).toString('hex');
+    const record = {
+      id,
+      kind: 'receive',
+      gateway: gatewayUrl,
+      shareKey,
+      port: localPort,
+      hostname: host,
+      https: Boolean(tls),
+      certSource: tls ? tls.source : null,
+      certTrusted: tls ? tls.trusted : null,
+      hostsAdded,
+      clearedStale: cleared.map((entry) => entry.hostname),
+      localUrl,
+      status: 'serving',
+      requestCount: 0,
+      startedAt: Date.now(),
+      log: [],
+      error: null
+    };
+
+    receiver.on('request', (method, pathname, status) => {
+      record.requestCount += 1;
+      record.log.unshift({ at: Date.now(), text: `${method} ${pathname} -> ${status}` });
+      record.log.length = Math.min(record.log.length, MAX_LOG);
+    });
+    receiver.on('websocket', (pathname) => {
+      record.log.unshift({ at: Date.now(), text: `WS ${pathname}` });
+      record.log.length = Math.min(record.log.length, MAX_LOG);
+    });
+    receiver.on('proxy-error', (error) => {
+      record.error = `Gateway error: ${error.code || error.message}`;
+    });
+
+    record.receiver = receiver;
+    this.receives.set(id, record);
+    return this.describeReceive(record);
+  }
+
+  async stopReceive(id) {
+    const record = this.receives.get(id);
+    if (!record) throw new Error('No such receiver');
+
+    if (record.hostsAdded) {
+      try {
+        await hosts.removeEntryElevated(record.hostname);
+        await hosts.flushDns();
+      } catch (error) {
+        record.error = `Could not remove the hosts entry: ${error.message}`;
+      }
+    }
+
+    await record.receiver.stop();
+    this.receives.delete(id);
+    return { stopped: true };
+  }
+
+  describeReceive(record) {
+    const { receiver, log, ...rest } = record;
+    return { ...rest, log: log.slice(0, 25) };
+  }
+
+  /* ------------------------------------------------------------- state */
+
+  state() {
+    return {
+      defaultGateway: this.defaultGateway,
+      platform: process.platform,
+      hostsPath: hosts.hostsPath(),
+      canWriteHosts: safely(() => hosts.canWrite(), false),
+      hostsEntries: safely(() => hosts.listEntries(), []),
+      shares: [...this.shares.values()].map((r) => this.describeShare(r)),
+      receives: [...this.receives.values()].map((r) => this.describeReceive(r))
+    };
+  }
+
+  /** Probe common ports so the UI can offer what is actually running. */
+  async scan() {
+    const results = await Promise.all(
+      COMMON_DEV_PORTS.map(async (port) => ({
+        port,
+        busy: !(await isPortFree(port))
+      }))
+    );
+    return results.filter((entry) => entry.busy).map((entry) => entry.port);
+  }
+
+  /** Stop everything cleanly, including any hosts entries we own. */
+  async shutdown() {
+    for (const id of [...this.receives.keys()]) {
+      try { await this.stopReceive(id); } catch { /* best effort */ }
+    }
+    for (const id of [...this.shares.keys()]) {
+      try { this.stopShare(id); } catch { /* best effort */ }
+    }
+    if (this.server) await new Promise((r) => this.server.close(r));
+  }
+}
+
+const safely = (fn, fallback) => {
+  try { return fn(); } catch { return fallback; }
+};
+
+/* ------------------------------------------------------- http plumbing */
+
+const json = (res, status, body) => {
+  const data = JSON.stringify(body);
+  res.writeHead(status, {
+    'content-type': 'application/json; charset=utf-8',
+    'content-length': Buffer.byteLength(data),
+    'cache-control': 'no-store'
+  });
+  res.end(data);
+};
+
+const readJson = (req) => new Promise((resolve, reject) => {
+  const chunks = [];
+  let size = 0;
+  req.on('data', (chunk) => {
+    size += chunk.length;
+    if (size > 64 * 1024) { reject(new Error('Body too large')); req.destroy(); return; }
+    chunks.push(chunk);
+  });
+  req.on('end', () => {
+    const text = Buffer.concat(chunks).toString();
+    if (!text) { resolve({}); return; }
+    try { resolve(JSON.parse(text)); } catch { reject(new Error('Body must be JSON')); }
+  });
+  req.on('error', reject);
+});
+
+/**
+ * Only 127.0.0.1 may be the Host. Blocks DNS rebinding, where a hostile site
+ * resolves its own domain to 127.0.0.1 to reach this server from the page.
+ */
+const hostAllowed = (req) => {
+  const host = (req.headers.host || '').split(':')[0];
+  return ['127.0.0.1', 'localhost', '[::1]', '::1'].includes(host);
+};
+
+const serveStatic = (res, relativePath) => {
+  const safe = path.normalize(relativePath).replace(/^(\.\.[/\\])+/, '');
+  const filePath = path.join(PUBLIC_DIR, safe);
+  if (!filePath.startsWith(PUBLIC_DIR)) { res.writeHead(403); res.end('Forbidden'); return; }
+
+  fs.readFile(filePath, (error, data) => {
+    if (error) { res.writeHead(404); res.end('Not found'); return; }
+    res.writeHead(200, {
+      'content-type': MIME[path.extname(filePath)] || 'application/octet-stream',
+      'cache-control': 'no-cache'
+    });
+    res.end(data);
+  });
+};
+
+const createConsoleServer = (options = {}) => {
+  const console_ = new DevShareConsole(options);
+
+  const server = http.createServer(async (req, res) => {
+    if (!hostAllowed(req)) {
+      res.writeHead(403, { 'content-type': 'text/plain' });
+      res.end('DevShare console only accepts requests addressed to 127.0.0.1');
+      return;
+    }
+
+    const url = new URL(req.url, 'http://127.0.0.1');
+
+    if (!url.pathname.startsWith('/api/')) {
+      serveStatic(res, url.pathname === '/' ? 'index.html' : url.pathname.slice(1));
+      return;
+    }
+
+    // Every API call must prove it came from our own UI.
+    const token = req.headers['x-devshare-token'] || url.searchParams.get('token');
+    if (token !== console_.token) {
+      json(res, 401, { error: 'Invalid or missing console token' });
+      return;
+    }
+
+    try {
+      if (req.method === 'GET' && url.pathname === '/api/state') {
+        json(res, 200, console_.state());
+        return;
+      }
+
+      if (req.method === 'GET' && url.pathname === '/api/scan') {
+        json(res, 200, { ports: await console_.scan() });
+        return;
+      }
+
+      if (req.method === 'POST' && url.pathname === '/api/shares') {
+        json(res, 201, await console_.startShare(await readJson(req)));
+        return;
+      }
+
+      if (req.method === 'DELETE' && url.pathname.startsWith('/api/shares/')) {
+        json(res, 200, console_.stopShare(url.pathname.split('/')[3]));
+        return;
+      }
+
+      if (req.method === 'POST' && url.pathname === '/api/receives') {
+        json(res, 201, await console_.startReceive(await readJson(req)));
+        return;
+      }
+
+      if (req.method === 'DELETE' && url.pathname.startsWith('/api/receives/')) {
+        json(res, 200, await console_.stopReceive(url.pathname.split('/')[3]));
+        return;
+      }
+
+      if (req.method === 'POST' && url.pathname === '/api/hosts/clean') {
+        const { removed } = await hosts.cleanAllElevated();
+        await hosts.flushDns();
+        json(res, 200, { removed });
+        return;
+      }
+
+      json(res, 404, { error: 'Unknown endpoint' });
+    } catch (error) {
+      json(res, error.needsConfirmation ? 409 : 400, {
+        error: error.message,
+        needsConfirmation: Boolean(error.needsConfirmation)
+      });
+    }
+  });
+
+  console_.server = server;
+  return console_;
+};
+
+module.exports = { DevShareConsole, createConsoleServer, COMMON_DEV_PORTS };

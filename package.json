@@ -8,8 +8,12 @@
     "packages/*"
   ],
   "scripts": {
-    "gateway": "npm --workspace @devshare/gateway run dev",
-    "agent": "npm --workspace @devshare/agent run dev",
-    "test": "npm run test --workspaces"
+    "gateway": "node apps/gateway/src/server.js",
+    "console": "node apps/cli/src/cli.js console",
+    "share": "node apps/cli/src/cli.js",
+    "agent": "node apps/cli/src/cli.js",
+    "demo:local": "node tests/local-server.js",
+    "test": "node --test \"tests/**/*.test.js\"",
+    "build:npm": "node scripts/build-npm-package.js"
   }
 }

@@ -1,0 +1,32 @@
+{
+  "name": "devshare",
+  "version": "0.1.0",
+  "description": "Share a local development server with a collaborator over the internet",
+  "license": "MIT",
+  "main": "src/cli.js",
+  "bin": {
+    "devshare": "src/cli.js"
+  },
+  "files": [
+    "src",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "keywords": [
+    "tunnel",
+    "localhost",
+    "share",
+    "dev-server",
+    "proxy"
+  ],
+  "dependencies": {
+    "@devshare/agent": "0.1.0",
+    "@devshare/console": "0.1.0"
+  },
+  "bundleDependencies": [
+    "@devshare/agent",
+    "@devshare/console"
+  ]
+}

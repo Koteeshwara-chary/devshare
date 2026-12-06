@@ -1,0 +1,400 @@
+'use strict';
+
+const $ = (id) => document.getElementById(id);
+
+// The token is handed to us in the URL the CLI printed. Keep it out of the
+// address bar afterwards so it does not end up in screenshots or history.
+const TOKEN = new URLSearchParams(window.location.search).get('token');
+
+const state = { poll: null, pendingReceive: null, lastState: null };
+
+/* ---------------------------------------------------------------- api */
+
+async function api(path, options = {}) {
+  const response = await fetch(path, {
+    ...options,
+    headers: {
+      'content-type': 'application/json',
+      'x-devshare-token': TOKEN,
+      ...(options.headers || {})
+    }
+  });
+
+  let data = {};
+  try { data = await response.json(); } catch { /* empty */ }
+
+  if (!response.ok) {
+    const error = new Error(data.error || `Request failed (${response.status})`);
+    error.needsConfirmation = Boolean(data.needsConfirmation);
+    throw error;
+  }
+  return data;
+}
+
+/* -------------------------------------------------------------- utils */
+
+const show = (el, visible = true) => { el.hidden = !visible; };
+
+const setError = (el, message) => {
+  if (!message) { show(el, false); return; }
+  el.textContent = message;
+  show(el, true);
+};
+
+const el = (tag, className, text) => {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+};
+
+const since = (timestamp) => {
+  const seconds = Math.floor((Date.now() - timestamp) / 1000);
+  if (seconds < 60) return `${seconds}s`;
+  if (seconds < 3600) return `${Math.floor(seconds / 60)}m`;
+  return `${Math.floor(seconds / 3600)}h`;
+};
+
+/** Copy-to-clipboard row: a code box plus a button. */
+const copyRow = (text) => {
+  const wrap = el('div', 'copyable');
+  const code = el('code', null, text);
+  const button = el('button', 'copy', 'Copy');
+
+  button.type = 'button';
+  button.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(text);
+      button.textContent = 'Copied';
+    } catch {
+      const range = document.createRange();
+      range.selectNodeContents(code);
+      const selection = window.getSelection();
+      selection.removeAllRanges();
+      selection.addRange(range);
+      button.textContent = 'Select + copy';
+    }
+    setTimeout(() => { button.textContent = 'Copy'; }, 1600);
+  });
+
+  wrap.append(code, button);
+  return wrap;
+};
+
+const metaRow = (pairs) => {
+  const dl = el('dl', 'meta');
+  for (const [label, value] of pairs) {
+    const group = el('div');
+    group.append(el('dt', null, label), el('dd', null, String(value)));
+    dl.append(group);
+  }
+  return dl;
+};
+
+const logBox = (entries) => {
+  const box = el('div', 'log');
+  if (!entries || entries.length === 0) {
+    box.append(el('div', null, 'No traffic yet.'));
+    return box;
+  }
+  for (const entry of entries) box.append(el('div', null, entry.text));
+  return box;
+};
+
+/* ------------------------------------------------------------ render */
+
+const SHARE_STATUS = {
+  connecting: 'Connecting to the gateway…',
+  online: 'Online — the link works',
+  offline: 'Agent offline — link stays valid',
+  reconnecting: 'Reconnecting…',
+  failed: 'Failed',
+  stopped: 'Stopped'
+};
+
+function renderShares(shares) {
+  const list = $('share-list');
+  list.textContent = '';
+
+  if (shares.length === 0) {
+    list.append(el('p', 'empty', 'Nothing being shared right now.'));
+    return;
+  }
+
+  for (const share of shares) {
+    const entry = el('div', 'entry');
+
+    const head = el('div', 'entry-head');
+    head.append(el('span', `dot ${share.status}`));
+    head.append(el('span', 'entry-title', share.localUrl));
+
+    const stop = el('button', 'ghost', 'Stop');
+    stop.type = 'button';
+    stop.addEventListener('click', async () => {
+      stop.disabled = true;
+      try { await api(`/api/shares/${share.id}`, { method: 'DELETE' }); await refresh(); }
+      catch (error) { setError($('share-error'), error.message); stop.disabled = false; }
+    });
+    head.append(stop);
+    entry.append(head);
+
+    entry.append(el('p', 'hint', SHARE_STATUS[share.status] || share.status));
+    if (share.error) entry.append(el('div', 'alert error', share.error));
+
+    entry.append(el('h3', null, 'Share link'));
+    entry.append(copyRow(share.receiverUrl));
+
+    if (share.lanUrls && share.lanUrls.length > 0) {
+      const details = el('details');
+      details.append(el('summary', null, 'Same Wi-Fi link'));
+      const ul = el('ul', 'lan-list');
+      for (const url of share.lanUrls) {
+        const li = el('li');
+        li.append(el('code', null, url));
+        ul.append(li);
+      }
+      details.append(ul);
+      entry.append(details);
+    }
+
+    entry.append(metaRow([
+      ['Requests', share.requestCount],
+      ['Gateway', share.gateway],
+      ['Uptime', since(share.startedAt)]
+    ]));
+
+    entry.append(logBox(share.log));
+    list.append(entry);
+  }
+}
+
+function renderReceives(receives) {
+  const list = $('receive-list');
+  list.textContent = '';
+
+  if (receives.length === 0) {
+    list.append(el('p', 'empty', 'Not receiving anything right now.'));
+    return;
+  }
+
+  for (const receive of receives) {
+    const entry = el('div', 'entry');
+
+    const head = el('div', 'entry-head');
+    head.append(el('span', `dot ${receive.status}`));
+    head.append(el('span', 'entry-title', receive.localUrl));
+
+    const stop = el('button', 'ghost', 'Stop');
+    stop.type = 'button';
+    stop.addEventListener('click', async () => {
+      stop.disabled = true;
+      try { await api(`/api/receives/${receive.id}`, { method: 'DELETE' }); await refresh(); }
+      catch (error) { setError($('receive-error'), error.message); stop.disabled = false; }
+    });
+    head.append(stop);
+    entry.append(head);
+
+    const open = el('a', null, `Open ${receive.localUrl}`);
+    open.href = receive.localUrl;
+    open.target = '_blank';
+    open.rel = 'noopener';
+    entry.append(open);
+
+    if (receive.clearedStale && receive.clearedStale.length > 0) {
+      entry.append(el('p', 'hint',
+        `Cleared stale mapping: ${receive.clearedStale.join(', ')}`));
+    }
+    if (receive.error) entry.append(el('div', 'alert error', receive.error));
+
+    entry.append(metaRow([
+      ['Requests', receive.requestCount],
+      ['Hostname', receive.hostname || '—'],
+      ['Gateway', receive.gateway],
+      ['Uptime', since(receive.startedAt)]
+    ]));
+
+    entry.append(logBox(receive.log));
+    list.append(entry);
+  }
+}
+
+function renderAdminHint(data) {
+  const hint = $('admin-hint');
+  const wantsHost = $('receive-host').value.trim().length > 0;
+
+  if (data.canWriteHosts) {
+    hint.textContent = 'Hosts file is writable — no permission prompt needed.';
+    show(hint, wantsHost);
+    return;
+  }
+
+  hint.textContent = data.platform === 'win32'
+    ? 'A Windows permission prompt will appear — approve it to map the hostname.'
+    : 'You will be asked for your password to edit the hosts file.';
+  show(hint, wantsHost);
+}
+
+function renderHosts(data) {
+  $('hosts-path').textContent = data.hostsPath;
+  const list = $('hosts-list');
+  list.textContent = '';
+
+  if (!data.hostsEntries || data.hostsEntries.length === 0) {
+    list.append(el('p', 'empty', 'No DevShare entries in your hosts file.'));
+    $('hosts-clean').disabled = true;
+    return;
+  }
+
+  $('hosts-clean').disabled = false;
+  for (const host of data.hostsEntries) {
+    const entry = el('div', 'entry');
+    const head = el('div', 'entry-head');
+    head.append(el('span', 'entry-title', `${host.ip}  ${host.hostname}`));
+    head.append(el('span', 'hint', host.pid ? `pid ${host.pid}` : 'untagged'));
+    entry.append(head);
+    list.append(entry);
+  }
+}
+
+function renderDetected(ports) {
+  const box = $('detected');
+  box.textContent = '';
+  box.append(el('span', 'chips-label', 'Detected:'));
+
+  if (!ports || ports.length === 0) { show(box, false); return; }
+
+  for (const port of ports) {
+    const chip = el('button', 'chip', String(port));
+    chip.type = 'button';
+    chip.addEventListener('click', () => { $('share-target').value = String(port); });
+    box.append(chip);
+  }
+  show(box, true);
+}
+
+/* ------------------------------------------------------------ refresh */
+
+async function refresh() {
+  const data = await api('/api/state');
+  renderShares(data.shares);
+  renderReceives(data.receives);
+  renderHosts(data);
+  renderAdminHint(data);
+  state.lastState = data;
+  if (!$('share-gateway').value) $('share-gateway').value = data.defaultGateway;
+  return data;
+}
+
+/* ------------------------------------------------------------ actions */
+
+$('share-form').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const button = $('share-start');
+  button.disabled = true;
+  setError($('share-error'), '');
+
+  try {
+    await api('/api/shares', {
+      method: 'POST',
+      body: JSON.stringify({
+        target: $('share-target').value.trim(),
+        gateway: $('share-gateway').value.trim()
+      })
+    });
+    await refresh();
+  } catch (error) {
+    setError($('share-error'), error.message);
+  } finally {
+    button.disabled = false;
+  }
+});
+
+async function submitReceive(confirmPublic) {
+  const button = $('receive-start');
+  button.disabled = true;
+  setError($('receive-error'), '');
+
+  const body = {
+    link: $('receive-link').value.trim(),
+    port: $('receive-port').value.trim() || undefined,
+    hostname: $('receive-host').value.trim() || undefined,
+    https: $('receive-https').checked,
+    confirmPublic
+  };
+
+  try {
+    await api('/api/receives', { method: 'POST', body: JSON.stringify(body) });
+    show($('confirm-public'), false);
+    await refresh();
+  } catch (error) {
+    if (error.needsConfirmation) {
+      $('confirm-text').textContent = `${error.message} Continue?`;
+      show($('confirm-public'), true);
+      state.pendingReceive = body;
+    } else {
+      setError($('receive-error'), error.message);
+    }
+  } finally {
+    button.disabled = false;
+  }
+}
+
+$('receive-form').addEventListener('submit', (event) => {
+  event.preventDefault();
+  show($('confirm-public'), false);
+  submitReceive(false);
+});
+
+$('confirm-yes').addEventListener('click', () => submitReceive(true));
+
+$('confirm-no').addEventListener('click', () => {
+  show($('confirm-public'), false);
+  state.pendingReceive = null;
+});
+
+// A hostname implies serving on port 80 unless the user says otherwise.
+const syncDefaultPort = () => {
+  const port = $('receive-port');
+  if (port.dataset.touched) return;
+  const hasHost = $('receive-host').value.trim().length > 0;
+  const secure = $('receive-https').checked;
+  port.value = hasHost ? (secure ? '443' : '80') : '3000';
+};
+
+$('receive-host').addEventListener('input', () => {
+  syncDefaultPort();
+  if (state.lastState) renderAdminHint(state.lastState);
+});
+
+$('receive-https').addEventListener('change', syncDefaultPort);
+$('receive-port').addEventListener('input', () => {
+  $('receive-port').dataset.touched = '1';
+});
+
+$('hosts-clean').addEventListener('click', async () => {
+  $('hosts-clean').disabled = true;
+  try { await api('/api/hosts/clean', { method: 'POST' }); await refresh(); }
+  catch (error) { setError($('receive-error'), error.message); }
+});
+
+/* ---------------------------------------------------------- bootstrap */
+
+async function boot() {
+  if (!TOKEN) { show($('auth-error'), true); return; }
+
+  try {
+    await refresh();
+  } catch (error) {
+    show($('auth-error'), true);
+    $('auth-error').querySelector('.alert').textContent = error.message;
+    return;
+  }
+
+  show($('app'), true);
+  window.history.replaceState({}, '', window.location.pathname);
+
+  api('/api/scan').then((data) => renderDetected(data.ports)).catch(() => {});
+  state.poll = setInterval(() => refresh().catch(() => {}), 1500);
+}
+
+boot();
