@@ -26,10 +26,13 @@
     </div>
 
     <form id="share-form" autocomplete="off">
-      <label for="local-url">Your local dev server</label>
+      <label for="local-url">Which address are you sharing?</label>
       <input id="local-url" name="local-url" type="url" required
              value="http://localhost:3000" placeholder="http://localhost:3000">
-      <p class="hint">The address you open in your own browser while developing.</p>
+      <p class="hint">
+        Only used to build the command below. This page runs on the gateway,
+        so it cannot reach your machine itself.
+      </p>
     </form>
 
     <div class="quickstart">
@@ -103,10 +106,32 @@
       <h3>What you'll see</h3>
       <p>
         The developer's running app, proxied live. Links, assets and hot
-        reload work as if the server were your own. Close the tab or
-        <a href="/__devshare-exit">leave the share</a> when you're done.
+        reload work as if the server were your own. It is served from this
+        site's root, so this page moves to
+        <a href="/__devshare/">/__devshare/</a> while you are connected
+        &mdash; <a href="/__devshare-exit">leave the share</a> to come back.
       </p>
     </div>
+
+    <details class="advanced">
+      <summary>Open it at your own address instead</summary>
+      <p class="hint">
+        Run this on your machine and the app is served from a local address
+        you choose, rather than from this gateway. Useful when the app has
+        hardcoded API hosts, an OAuth redirect URI or domain-scoped cookies
+        &mdash; and it lets you open several shares at once.
+      </p>
+      <div class="copyable">
+        <code id="receive-command"></code>
+        <button class="copy" type="button" data-copy="receive-command">Copy</button>
+      </div>
+      <p class="hint">
+        Add <code class="inline">--host myapp.local</code> for a custom
+        hostname, or <code class="inline">--https</code> for a secure context
+        (service workers, WebCrypto, <code class="inline">Secure</code>
+        cookies).
+      </p>
+    </details>
   </section>
 
 </main>

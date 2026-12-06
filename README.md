@@ -143,10 +143,14 @@ npm run share 3000 -- --gateway https://devshare.example.com
 
 ## Receiving at your own address
 
-By default the receiver just opens the share link and browses through the
-gateway. If they want the app at a local address instead — because the app
-has hardcoded API hosts, an OAuth redirect URI, domain-scoped cookies or a
-CORS allowlist — they can run a local proxy:
+Opening the share link serves the app from the **gateway's root**, so the
+gateway's own page moves to `/__devshare/` for as long as that browser holds
+the share cookie, and one browser can hold one share at a time.
+
+The receiver decides the address instead by running a local proxy. This is
+the recommended path when the app has hardcoded API hosts, an OAuth redirect
+URI, domain-scoped cookies or a CORS allowlist — and it is the only way to
+open several shares at once:
 
 ```bash
 # Serve the shared app at http://localhost:3000

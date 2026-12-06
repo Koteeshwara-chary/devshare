@@ -64,9 +64,20 @@ function renderQuickCommand() {
     : `npm run share ${target} -- --gateway ${window.location.origin}`;
 }
 
+/** The receiver-side command, kept in sync with the key they typed. */
+function renderReceiveCommand() {
+  const key = $('receive-key').value.trim();
+  const link = key
+    ? `${window.location.origin}/s/${encodeURIComponent(key)}`
+    : `${window.location.origin}/s/<share-key>`;
+  $('receive-command').textContent = `npx @koteeshwara-chary/devshare receive ${link}`;
+}
+
 $('local-url').addEventListener('input', renderQuickCommand);
+$('receive-key').addEventListener('input', renderReceiveCommand);
 $('share-form').addEventListener('submit', (event) => event.preventDefault());
 renderQuickCommand();
+renderReceiveCommand();
 
 /* ------------------------------------------------- monitoring a share */
 
@@ -189,5 +200,6 @@ if (monitorKey) startMonitoring(monitorKey);
 const prefill = params.get('key');
 if (prefill) {
   $('receive-key').value = prefill;
+  renderReceiveCommand();
   $('receive-key').focus();
 }
