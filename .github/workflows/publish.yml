@@ -66,4 +66,6 @@ jobs:
         working-directory: dist
         # No token: npm verifies this exact repo + workflow via OIDC. Long-lived
         # 2FA-bypass tokens lose publish rights in 2027, so none is used here.
-        run: npm publish --access public --provenance
+        # No --provenance: npm refuses it for a private repository, and with
+        # trusted publishing it is added automatically once the repo is public.
+        run: npm publish --access public
