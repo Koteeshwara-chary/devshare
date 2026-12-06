@@ -8,6 +8,7 @@
     "packages/*"
   ],
   "scripts": {
+    "start": "node apps/gateway/src/server.js",
     "gateway": "node apps/gateway/src/server.js",
     "console": "node apps/cli/src/cli.js console",
     "share": "node apps/cli/src/cli.js",
