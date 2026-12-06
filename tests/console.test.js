@@ -42,7 +42,7 @@ const request = (pathname, { method = 'GET', headers = {}, body, host } = {}) =>
           const text = Buffer.concat(chunks).toString();
           let json = null;
           try { json = JSON.parse(text); } catch { /* not json */ }
-          resolve({ status: res.statusCode, body: text, json });
+          resolve({ status: res.statusCode, headers: res.headers, body: text, json });
         });
       }
     );
@@ -191,4 +191,60 @@ test('a non-preloaded public domain still gets the generic warning', async () =>
   assert.strictEqual(res.status, 409);
   assert.strictEqual(res.json.needsConfirmation, true);
   assert.match(res.json.error, /public domain/);
+});
+
+test('a token in the URL is remembered as a SameSite=Strict cookie', async () => {
+  const res = await request(`/?token=${consoleApp.token}`);
+  assert.strictEqual(res.status, 200);
+
+  const cookie = (res.headers['set-cookie'] || [])[0] || '';
+  assert.match(cookie, /devshare_console=/);
+  // Strict is what stops a hostile page from driving the console with it.
+  assert.match(cookie, /SameSite=Strict/);
+  assert.match(cookie, /HttpOnly/);
+});
+
+test('no cookie is issued for a wrong token', async () => {
+  const res = await request('/?token=not-the-token');
+  assert.strictEqual(res.status, 200);
+  assert.strictEqual(res.headers['set-cookie'], undefined);
+});
+
+test('the cookie authorises API calls without the header', async () => {
+  const res = await request('/api/state', {
+    headers: { cookie: `devshare_console=${consoleApp.token}` }
+  });
+  assert.strictEqual(res.status, 200);
+  assert.ok(Array.isArray(res.json.shares));
+});
+
+test('a foreign Origin is rejected even with a valid cookie', async () => {
+  // Without this, the cookie alone would make every endpoint CSRF-able.
+  for (const method of ['GET', 'POST']) {
+    const res = await request('/api/state', {
+      method,
+      headers: {
+        cookie: `devshare_console=${consoleApp.token}`,
+        origin: 'https://evil.example.com'
+      }
+    });
+    assert.strictEqual(res.status, 403, `${method} from a foreign origin must be refused`);
+  }
+});
+
+test('our own Origin is accepted', async () => {
+  const res = await request('/api/state', {
+    headers: {
+      cookie: `devshare_console=${consoleApp.token}`,
+      origin: `http://127.0.0.1:${CONSOLE_PORT}`
+    }
+  });
+  assert.strictEqual(res.status, 200);
+});
+
+test('a wrong cookie value is rejected', async () => {
+  const res = await request('/api/state', {
+    headers: { cookie: 'devshare_console=wrong' }
+  });
+  assert.strictEqual(res.status, 401);
 });

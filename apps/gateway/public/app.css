@@ -369,3 +369,17 @@ details.advanced[open] summary { margin-bottom: 0.4rem; }
   margin-top: 0.9rem;
   margin-bottom: 0;
 }
+
+a.as-button {
+  display: block;
+  text-align: center;
+  text-decoration: none;
+  padding: 0.65rem 1rem;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 600;
+  border-radius: 8px;
+  margin-top: 0.25rem;
+}
+
+a.as-button:hover { filter: brightness(1.08); }

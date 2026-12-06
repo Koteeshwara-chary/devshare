@@ -11,14 +11,12 @@ const state = { poll: null, pendingReceive: null, lastState: null };
 /* ---------------------------------------------------------------- api */
 
 async function api(path, options = {}) {
-  const response = await fetch(path, {
-    ...options,
-    headers: {
-      'content-type': 'application/json',
-      'x-devshare-token': TOKEN,
-      ...(options.headers || {})
-    }
-  });
+  const headers = { 'content-type': 'application/json', ...(options.headers || {}) };
+  // With no token in the URL the server falls back to the session cookie it
+  // set the first time the console was opened from the terminal link.
+  if (TOKEN) headers['x-devshare-token'] = TOKEN;
+
+  const response = await fetch(path, { ...options, headers, credentials: 'same-origin' });
 
   let data = {};
   try { data = await response.json(); } catch { /* empty */ }
@@ -380,13 +378,15 @@ $('hosts-clean').addEventListener('click', async () => {
 /* ---------------------------------------------------------- bootstrap */
 
 async function boot() {
-  if (!TOKEN) { show($('auth-error'), true); return; }
-
+  // Try regardless: the cookie may already authorise this browser.
   try {
     await refresh();
   } catch (error) {
     show($('auth-error'), true);
-    $('auth-error').querySelector('.alert').textContent = error.message;
+    $('auth-error').querySelector('.alert').textContent = TOKEN
+      ? error.message
+      : 'This browser has not been authorised yet. Open the link printed by ' +
+        '`npm run console` once — it carries a token and is remembered here.';
     return;
   }
 

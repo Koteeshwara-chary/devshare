@@ -73,10 +73,20 @@ function renderReceiveCommand() {
   $('receive-command').textContent = `npx @koteeshwara-chary/devshare receive ${link}`;
 }
 
+// The console command carries the gateway so the console defaults to it.
+function renderConsoleCommand() {
+  const isDefaultGateway = /^https?:\/\/(localhost|127\.0\.0\.1):8080$/
+    .test(window.location.origin);
+  $('console-command').textContent = isDefaultGateway
+    ? 'npm run console'
+    : `npm run console -- --gateway ${window.location.origin}`;
+}
+
 $('local-url').addEventListener('input', renderQuickCommand);
 $('receive-key').addEventListener('input', renderReceiveCommand);
 $('share-form').addEventListener('submit', (event) => event.preventDefault());
 renderQuickCommand();
+renderConsoleCommand();
 renderReceiveCommand();
 
 /* ------------------------------------------------- monitoring a share */

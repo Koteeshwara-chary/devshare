@@ -342,7 +342,7 @@ const hostAllowed = (req) => {
   return ['127.0.0.1', 'localhost', '[::1]', '::1'].includes(host);
 };
 
-const serveStatic = (res, relativePath) => {
+const serveStatic = (res, relativePath, extraHeaders = {}) => {
   const safe = path.normalize(relativePath).replace(/^(\.\.[/\\])+/, '');
   const filePath = path.join(PUBLIC_DIR, safe);
   if (!filePath.startsWith(PUBLIC_DIR)) { res.writeHead(403); res.end('Forbidden'); return; }
@@ -351,10 +351,39 @@ const serveStatic = (res, relativePath) => {
     if (error) { res.writeHead(404); res.end('Not found'); return; }
     res.writeHead(200, {
       'content-type': MIME[path.extname(filePath)] || 'application/octet-stream',
-      'cache-control': 'no-cache'
+      'cache-control': 'no-cache',
+      ...extraHeaders
     });
     res.end(data);
   });
+};
+
+const COOKIE_NAME = 'devshare_console';
+
+const cookieToken = (req) => {
+  for (const part of (req.headers.cookie || '').split(';')) {
+    const index = part.indexOf('=');
+    if (index === -1) continue;
+    if (part.slice(0, index).trim() === COOKIE_NAME) {
+      return decodeURIComponent(part.slice(index + 1).trim());
+    }
+  }
+  return null;
+};
+
+/**
+ * A cookie alone would be CSRF-able: any site could POST here and the browser
+ * would attach it. SameSite=Strict keeps it off cross-site requests, and this
+ * check rejects anything that still arrives carrying a foreign Origin.
+ */
+const originAllowed = (req, port) => {
+  const origin = req.headers.origin;
+  if (!origin) return true; // same-origin navigations send none
+  return [
+    `http://127.0.0.1:${port}`,
+    `http://localhost:${port}`,
+    `http://[::1]:${port}`
+  ].includes(origin);
 };
 
 const createConsoleServer = (options = {}) => {
@@ -370,12 +399,28 @@ const createConsoleServer = (options = {}) => {
     const url = new URL(req.url, 'http://127.0.0.1');
 
     if (!url.pathname.startsWith('/api/')) {
-      serveStatic(res, url.pathname === '/' ? 'index.html' : url.pathname.slice(1));
+      // Arriving with a valid token remembers it, so the console can later be
+      // opened from a plain http://127.0.0.1:<port>/ link - including from
+      // the gateway's page - without copying the token out of the terminal.
+      const headers = {};
+      if (url.searchParams.get('token') === console_.token) {
+        headers['set-cookie'] =
+          `${COOKIE_NAME}=${encodeURIComponent(console_.token)}; ` +
+          'Path=/; HttpOnly; SameSite=Strict; Max-Age=86400';
+      }
+      serveStatic(res, url.pathname === '/' ? 'index.html' : url.pathname.slice(1), headers);
+      return;
+    }
+
+    if (!originAllowed(req, console_.port)) {
+      json(res, 403, { error: 'Cross-origin requests are not accepted' });
       return;
     }
 
     // Every API call must prove it came from our own UI.
-    const token = req.headers['x-devshare-token'] || url.searchParams.get('token');
+    const token = req.headers['x-devshare-token'] ||
+      url.searchParams.get('token') ||
+      cookieToken(req);
     if (token !== console_.token) {
       json(res, 401, { error: 'Invalid or missing console token' });
       return;
