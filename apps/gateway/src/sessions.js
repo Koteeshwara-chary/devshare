@@ -11,15 +11,15 @@ const createSession = (id, socket) => {
   sessions.set(id, session);
 
   return session;
-}
+};
 
 const getSession = (id) => {
   return sessions.get(id);
-}
+};
 
 const removeSession = (id) => {
   sessions.delete(id);
-}
+};
 
 module.exports = {
   createSession,
