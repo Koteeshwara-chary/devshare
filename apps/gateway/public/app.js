@@ -48,20 +48,23 @@ document.addEventListener('click', async (event) => {
   setTimeout(() => { button.textContent = original; }, 1600);
 });
 
-/* -------------------------------------------------- the one-liner */
+/* -------------------------------------------------- the commands */
 
-/** Kept in sync with the URL field so it is always copy-ready. */
-function renderQuickCommand() {
-  const target = ($('local-url').value.trim() || 'http://localhost:3000')
-    .replace(/^https?:\/\/(localhost|127\.0\.0\.1):/, '')
-    .replace(/\/+$/, '');
+/**
+ * Both commands need the gateway's address unless it is the local default,
+ * so they are built from the origin this page was served from.
+ */
+const gatewayFlag = () => (
+  /^https?:\/\/(localhost|127\.0\.0\.1):8080$/.test(window.location.origin)
+    ? ''
+    : ` --gateway ${window.location.origin}`
+);
 
-  const isDefaultGateway = /^https?:\/\/(localhost|127\.0\.0\.1):8080$/
-    .test(window.location.origin);
+const PKG = 'npx @koteeshwara-chary/devshare';
 
-  $('quick-command').textContent = isDefaultGateway
-    ? `npm run share ${target}`
-    : `npm run share ${target} -- --gateway ${window.location.origin}`;
+function renderCommands() {
+  $('console-command').textContent = `${PKG}${gatewayFlag()}`;
+  $('quick-command').textContent = `${PKG} share 3000${gatewayFlag()}`;
 }
 
 /** The receiver-side command, kept in sync with the key they typed. */
@@ -70,23 +73,11 @@ function renderReceiveCommand() {
   const link = key
     ? `${window.location.origin}/s/${encodeURIComponent(key)}`
     : `${window.location.origin}/s/<share-key>`;
-  $('receive-command').textContent = `npx @koteeshwara-chary/devshare receive ${link}`;
+  $('receive-command').textContent = `${PKG} receive ${link}`;
 }
 
-// The console command carries the gateway so the console defaults to it.
-function renderConsoleCommand() {
-  const isDefaultGateway = /^https?:\/\/(localhost|127\.0\.0\.1):8080$/
-    .test(window.location.origin);
-  $('console-command').textContent = isDefaultGateway
-    ? 'npm run console'
-    : `npm run console -- --gateway ${window.location.origin}`;
-}
-
-$('local-url').addEventListener('input', renderQuickCommand);
 $('receive-key').addEventListener('input', renderReceiveCommand);
-$('share-form').addEventListener('submit', (event) => event.preventDefault());
-renderQuickCommand();
-renderConsoleCommand();
+renderCommands();
 renderReceiveCommand();
 
 /* ------------------------------------------------- monitoring a share */
@@ -127,6 +118,7 @@ function renderShare(data) {
   }
   show($('lan-details'), (data.lanUrls || []).length > 0);
 
+  show($('share-intro'), false);
   show($('share-result'), true);
   renderStatus(data);
 }
@@ -162,6 +154,7 @@ $('end-share').addEventListener('click', async () => {
   state.shareKey = null;
   state.sessionId = null;
   show($('share-result'), false);
+  show($('share-intro'), true);
   window.history.replaceState({}, '', window.location.pathname);
 });
 
