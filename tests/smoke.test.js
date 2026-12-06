@@ -219,3 +219,35 @@ test('unknown share key is rejected', async () => {
   const entry = await request(`${BASE}/s/definitely-not-a-key`);
   assert.strictEqual(entry.status, 404);
 });
+
+test('PUBLIC_URL must be an absolute http(s) origin', async () => {
+  // Re-import in a child process so the module-level constant is re-read.
+  const { execFileSync } = require('child_process');
+
+  const probe = (publicUrl) => {
+    const out = execFileSync(process.execPath, ['-e', `
+      const { normalisePublicUrl } = require(${JSON.stringify(
+        require('path').join(__dirname, '..', 'apps/gateway/src/server.js')
+      )});
+      console.log(JSON.stringify(normalisePublicUrl(process.argv[1])));
+    `, publicUrl], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+    return JSON.parse(out.trim());
+  };
+
+  // A service name or bare hostname is the easy mistake to make in a hosting
+  // prompt; accepting it produces links like "devshare/s/KEY".
+  assert.strictEqual(probe('devshare'), '');
+  assert.strictEqual(probe('devshare-gateway.onrender.com'), '');
+  assert.strictEqual(probe('ftp://example.com'), '');
+  assert.strictEqual(probe(''), '');
+
+  assert.strictEqual(
+    probe('https://devshare-gateway.onrender.com'),
+    'https://devshare-gateway.onrender.com'
+  );
+  // A trailing slash is harmless and must be normalised away.
+  assert.strictEqual(
+    probe('https://devshare-gateway.onrender.com/'),
+    'https://devshare-gateway.onrender.com'
+  );
+});

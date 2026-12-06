@@ -28,9 +28,41 @@ const {
 const PORT = Number(process.env.PORT) || 8080;
 const HOST = process.env.HOST || '0.0.0.0';
 
-// When deployed, PUBLIC_URL makes the UI hand out a correct link even behind
-// a proxy that rewrites Host. Otherwise it is derived from the request.
-const PUBLIC_URL = process.env.PUBLIC_URL || '';
+/**
+ * When deployed, PUBLIC_URL makes the UI hand out a correct link even behind
+ * a proxy that rewrites Host. Otherwise it is derived from the request.
+ *
+ * It must be a absolute http(s) origin. A bare hostname or a service name
+ * (an easy thing to type into a hosting prompt) would otherwise be pasted
+ * straight into every share link, producing URLs like "devshare/s/KEY" that
+ * fail in a way that points nowhere near the cause.
+ */
+const normalisePublicUrl = (value) => {
+  const raw = String(value || '').trim().replace(/\/+$/, '');
+  if (!raw) return '';
+
+  let parsed;
+  try {
+    parsed = new URL(raw);
+  } catch {
+    console.warn(
+      `[Gateway] Ignoring PUBLIC_URL "${raw}": not an absolute URL. ` +
+      'Set it to something like https://your-app.onrender.com'
+    );
+    return '';
+  }
+
+  if (!['http:', 'https:'].includes(parsed.protocol)) {
+    console.warn(
+      `[Gateway] Ignoring PUBLIC_URL "${raw}": must use http:// or https://`
+    );
+    return '';
+  }
+
+  return parsed.origin;
+};
+
+const PUBLIC_URL = normalisePublicUrl(process.env.PUBLIC_URL);
 
 const UI_PREFIX = '/__devshare';
 const PUBLIC_DIR = path.join(__dirname, '..', 'public');
@@ -72,7 +104,7 @@ const readBody = (req) => new Promise((resolve, reject) => {
 
 /** Public origin of this gateway as the caller sees it. */
 const originFor = (req) => {
-  if (PUBLIC_URL) return PUBLIC_URL.replace(/\/+$/, '');
+  if (PUBLIC_URL) return PUBLIC_URL;
   const host = req.headers['x-forwarded-host'] || req.headers.host || `localhost:${PORT}`;
   const proto = isSecureRequest(req) ? 'https' : 'http';
   return `${proto}://${host}`;
@@ -313,4 +345,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { server, COOKIE_NAME, UI_PREFIX };
+module.exports = { server, COOKIE_NAME, UI_PREFIX, normalisePublicUrl };
