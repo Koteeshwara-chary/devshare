@@ -245,11 +245,16 @@ class DevShareConsole {
     return this.describeReceive(record);
   }
 
-  async stopReceive(id) {
+  /**
+   * @param {string} id
+   * @param {{keepHosts?: boolean}} [options] keepHosts leaves the mapping in
+   *   the hosts file, for when the user has been asked and said to keep it.
+   */
+  async stopReceive(id, { keepHosts = false } = {}) {
     const record = this.receives.get(id);
     if (!record) throw new Error('No such receiver');
 
-    if (record.hostsAdded) {
+    if (record.hostsAdded && !keepHosts) {
       try {
         await hosts.removeEntryElevated(record.hostname);
         await hosts.flushDns();
@@ -293,10 +298,13 @@ class DevShareConsole {
     return results.filter((entry) => entry.busy).map((entry) => entry.port);
   }
 
-  /** Stop everything cleanly, including any hosts entries we own. */
-  async shutdown() {
+  /**
+   * Stop everything cleanly, including any hosts entries we own.
+   * @param {{keepHosts?: boolean}} [options]
+   */
+  async shutdown({ keepHosts = false } = {}) {
     for (const id of [...this.receives.keys()]) {
-      try { await this.stopReceive(id); } catch { /* best effort */ }
+      try { await this.stopReceive(id, { keepHosts }); } catch { /* best effort */ }
     }
     for (const id of [...this.shares.keys()]) {
       try { this.stopShare(id); } catch { /* best effort */ }

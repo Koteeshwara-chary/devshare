@@ -3,7 +3,12 @@
 
 const { execFile } = require('child_process');
 const { createConsoleServer } = require('./server');
-const { DevShareAgent, createSession, normaliseGateway } = require('@devshare/agent');
+const {
+  DevShareAgent,
+  createSession,
+  normaliseGateway,
+  installExitGuard
+} = require('@devshare/agent');
 
 const openBrowser = (url) => {
   const openers = {
@@ -136,20 +141,15 @@ const start = async ({ port, gateway, open = true, remote = true }) => {
 
   if (open) openBrowser(consoleApp.publicUrl || consoleApp.url);
 
-  let stopping = false;
-  const shutdown = async () => {
-    if (stopping) return;
-    stopping = true;
-    console.log('\n[Console] Stopping and cleaning up');
-    if (published) {
-      try { published.agent.stop(); } catch { /* already gone */ }
+  // Ctrl+C asks before undoing - or stranding - any hosts entries we added.
+  installExitGuard({
+    stop: async ({ keepHosts }) => {
+      if (published) {
+        try { published.agent.stop(); } catch { /* already gone */ }
+      }
+      await consoleApp.shutdown({ keepHosts });
     }
-    await consoleApp.shutdown();
-    process.exit(0);
-  };
-
-  process.on('SIGINT', shutdown);
-  process.on('SIGTERM', shutdown);
+  });
 
   return consoleApp;
 };

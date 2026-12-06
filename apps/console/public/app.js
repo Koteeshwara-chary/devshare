@@ -377,11 +377,73 @@ $('hosts-clean').addEventListener('click', async () => {
 
 /* ---------------------------------------------------------- bootstrap */
 
+/**
+ * Is this page being served by a gateway, or by a console on this machine?
+ * On a console that path is not an API route, so the request fails - and
+ * that failure is the answer.
+ */
+async function gatewayInfo() {
+  try {
+    const response = await fetch('/__devshare/api/hello', {
+      headers: { accept: 'application/json' }
+    });
+    if (!response.ok) return null;
+    const data = await response.json();
+    return data && data.gateway ? data : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The first-visit page: no console behind us, so say what to do about it. */
+function showWelcome() {
+  const origin = window.location.origin;
+  const flag = /^https?:\/\/(localhost|127\.0\.0\.1):8080$/.test(origin)
+    ? ''
+    : ` --gateway ${origin}`;
+  $('welcome-command').textContent = `npx @koteeshwara-chary/devshare${flag}`;
+  $('welcome-command-clone').textContent = `npm run console${flag ? ` --${flag}` : ''}`;
+  show($('welcome'), true);
+}
+
+$('welcome-form').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const button = $('welcome-submit');
+  button.disabled = true;
+  setError($('welcome-error'), '');
+
+  try {
+    const key = $('welcome-key').value.trim();
+    const response = await fetch(
+      `/__devshare/api/resolve?key=${encodeURIComponent(key)}`
+    );
+    let data = {};
+    try { data = await response.json(); } catch { /* not json */ }
+
+    if (!response.ok) throw new Error(data.error || 'That key was not recognised.');
+    if (data.status !== 'online') {
+      throw new Error(
+        'That key is valid, but the developer’s machine is not connected ' +
+        'right now. Ask them to start it, then try again.'
+      );
+    }
+    window.location.href = data.url;
+  } catch (error) {
+    setError($('welcome-error'), error.message);
+  } finally {
+    button.disabled = false;
+  }
+});
+
 async function boot() {
   // Try regardless: the cookie may already authorise this browser.
   try {
     await refresh();
   } catch (error) {
+    // Served by a gateway with no console attached: this is a first visit,
+    // not an authorisation failure.
+    if (await gatewayInfo()) { showWelcome(); return; }
+
     show($('auth-error'), true);
     $('auth-error').querySelector('.alert').textContent = TOKEN
       ? error.message

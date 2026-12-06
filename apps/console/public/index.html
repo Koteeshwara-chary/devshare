@@ -23,6 +23,59 @@
   </div>
 </div>
 
+<!--
+  Shown when this page has no console behind it. On the gateway that is every
+  first-time visitor, so it has to be a starting point rather than an error.
+-->
+<main class="wrap grid" id="welcome" hidden>
+
+  <section class="card">
+    <div class="card-head">
+      <span class="role-badge role-receive">Receive</span>
+      <h2>Someone shared a server with you</h2>
+    </div>
+    <form id="welcome-form" autocomplete="off">
+      <label for="welcome-key">Share key</label>
+      <input id="welcome-key" name="welcome-key" required spellcheck="false"
+             placeholder="Paste the key you were given">
+      <button class="primary" type="submit" id="welcome-submit">Open it</button>
+    </form>
+    <p class="hint">
+      Given a full link instead? Just open it — nothing to install.
+    </p>
+    <div id="welcome-error" class="alert error" hidden></div>
+  </section>
+
+  <section class="card">
+    <div class="card-head">
+      <span class="role-badge role-share">Share</span>
+      <h2>You want to share your own server</h2>
+    </div>
+    <p class="hint">
+      This page runs on a server, so it cannot reach the
+      <code class="inline">localhost</code> on your computer. One program on
+      your machine can. Run it once:
+    </p>
+    <div class="copyable">
+      <code id="welcome-command">npx @koteeshwara-chary/devshare</code>
+      <button class="copy" type="button" data-copy="welcome-command">Copy</button>
+    </div>
+    <p class="hint">
+      It prints a link. Open that link and <strong>this page</strong> becomes
+      your live control panel — pick a port, press a button, get a URL to
+      send. Nothing else to install or configure.
+    </p>
+    <details class="advanced">
+      <summary>Working from a clone of the repo?</summary>
+      <div class="copyable">
+        <code id="welcome-command-clone"></code>
+        <button class="copy" type="button" data-copy="welcome-command-clone">Copy</button>
+      </div>
+    </details>
+  </section>
+
+</main>
+
 <main class="wrap grid" id="app" hidden>
 
   <!-- ───────────────────────── Sharer ───────────────────────── -->

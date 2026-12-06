@@ -166,6 +166,14 @@ const serveStatic = (res, relativePath) => {
 const handleApi = async (req, res, url) => {
   const origin = originFor(req);
 
+  // Lets the page tell a gateway from a local console. On a local console
+  // this path is not an API route at all, so the fetch fails - which is the
+  // answer. Nothing here is secret.
+  if (req.method === 'GET' && url.pathname === `${UI_PREFIX}/api/hello`) {
+    json(res, 200, { gateway: true, origin });
+    return true;
+  }
+
   // Create a share session.
   if (req.method === 'POST' && url.pathname === `${UI_PREFIX}/api/sessions`) {
     try {

@@ -7,6 +7,7 @@ const { DevShareReceiver, parseShareInput, isPortFree } = require('./src/receive
 const { createSession, normaliseTarget, normaliseGateway } = require('./src/provision');
 const hosts = require('./src/hosts');
 const { resolveCertificate } = require('./src/tls');
+const { installExitGuard, ownEntries } = require('./src/exit-guard');
 
 module.exports = {
   DevShareAgent,
@@ -17,5 +18,7 @@ module.exports = {
   normaliseTarget,
   normaliseGateway,
   hosts,
-  resolveCertificate
+  resolveCertificate,
+  installExitGuard,
+  ownEntries
 };

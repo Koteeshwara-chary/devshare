@@ -12,7 +12,8 @@ const {
   normaliseTarget,
   normaliseGateway,
   hosts,
-  resolveCertificate
+  resolveCertificate,
+  installExitGuard
 } = require('@devshare/agent');
 
 const DEFAULT_GATEWAY = process.env.DEVSHARE_GATEWAY || 'http://localhost:8080';
@@ -370,7 +371,7 @@ const runReceive = async (positional, options) => {
     '',
     '  Open that address in your browser.',
     hostsAdded
-      ? '  The hosts entry is removed automatically when you press Ctrl+C.'
+      ? '  Ctrl+C asks before putting your hosts file back as it was.'
       : '  Press Ctrl+C to stop.',
     ''
   ].join('\n'));
@@ -383,35 +384,35 @@ const runReceive = async (positional, options) => {
   receiver.on('proxy-error', (error) =>
     console.error(`[Receiver] Gateway error: ${error.code || error.message}`));
 
-  let cleaning = false;
-  const shutdown = async () => {
-    if (cleaning) return;
-    cleaning = true;
-    console.log('\n[Receiver] Stopping');
-
-    if (hostsAdded) {
+  const stop = async ({ keepHosts = false } = {}) => {
+    if (hostsAdded && !keepHosts) {
       try {
         await hosts.removeEntryElevated(hostname);
         await hosts.flushDns();
         console.log(`[Receiver] Removed ${hostname} from ${hosts.hostsPath()}`);
       } catch (error) {
         console.error(
-          `[Receiver] Could not clean up the hosts entry: ${error.message}\n` +
+          `[Receiver] Could not clean up the hosts entry: ${error.message}
+` +
           `[Receiver] Remove it manually, or run: devshare hosts --clean`
         );
       }
     }
-
     await receiver.stop();
-    process.exit(0);
   };
 
-  process.on('SIGINT', shutdown);
-  process.on('SIGTERM', shutdown);
-  // A crash must not leave the machine with a dangling override.
+  // Ctrl+C asks first when the hosts file has been changed.
+  installExitGuard({ stop });
+
+  // A crash must not leave the machine with a dangling override, and there is
+  // nobody to ask at that point - so restore and go.
+  let crashing = false;
   process.on('uncaughtException', async (error) => {
+    if (crashing) return;
+    crashing = true;
     console.error(`[Receiver] ${error.message}`);
-    await shutdown();
+    await stop({ keepHosts: false });
+    process.exit(1);
   });
 };
 
