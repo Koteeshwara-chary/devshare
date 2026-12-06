@@ -1,0 +1,100 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: test (${{ matrix.os }}, node ${{ matrix.node }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # The hosts-file and elevation code is platform-specific, so it is
+        # worth running everywhere rather than on Linux alone.
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        node: ['20', '22']
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+
+      - run: npm ci
+
+      - name: Run tests
+        run: npm test
+        env:
+          # Never let a test near the real hosts file, even on a throwaway
+          # runner: a stray write would be invisible and hard to debug.
+          DEVSHARE_HOSTS_FILE: ${{ runner.temp }}/devshare-hosts
+          DEVSHARE_CERT_DIR: ${{ runner.temp }}/devshare-certs
+
+  package:
+    name: package is self-contained
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - run: npm ci
+
+      - name: Build the publishable package
+        run: npm run build:npm
+
+      - name: Pack and inspect
+        working-directory: dist
+        run: |
+          # A scoped package packs as scope-name-version.tgz, so resolve the
+          # filename rather than guessing it.
+          tarball="$(npm pack --pack-destination . | tail -1)"
+          echo "TARBALL=dist/$tarball" >> "$GITHUB_ENV"
+          echo "packed $tarball"
+
+      # npm does not follow workspace symlinks, so a naive `npm pack` ships a
+      # CLI with no library code in it. This asserts the tarball is complete
+      # before it can ever reach the registry.
+      - name: Assert bundled dependencies are present
+        working-directory: dist
+        run: |
+          tar -tzf "$(basename "$TARBALL")" > files.txt
+          cat files.txt
+          for required in \
+            "package/src/cli.js" \
+            "package/node_modules/@devshare/agent/src/agent.js" \
+            "package/node_modules/@devshare/agent/src/receiver.js" \
+            "package/node_modules/@devshare/agent/src/hosts.js" \
+            "package/node_modules/@devshare/agent/src/hosts-helper.js" \
+            "package/node_modules/@devshare/agent/src/tls.js" \
+            "package/node_modules/@devshare/console/src/server.js" \
+            "package/node_modules/@devshare/console/public/index.html" \
+            "package/node_modules/@devshare/protocol/index.js"
+          do
+            grep -qx "$required" files.txt || {
+              echo "::error::missing from tarball: $required"
+              exit 1
+            }
+          done
+          echo "tarball is self-contained"
+
+      - name: Install the tarball into an empty project and run it
+        run: |
+          mkdir -p "$RUNNER_TEMP/consumer"
+          cd "$RUNNER_TEMP/consumer"
+          echo '{"name":"consumer","private":true}' > package.json
+          npm install "$GITHUB_WORKSPACE/$TARBALL"
+          ./node_modules/.bin/devshare --help | head -3

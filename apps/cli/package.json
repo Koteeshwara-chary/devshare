@@ -1,5 +1,5 @@
 {
-  "name": "devshare",
+  "name": "@koteeshwara-chary/devshare",
   "version": "0.1.0",
   "description": "Share a local development server with a collaborator over the internet",
   "license": "MIT",
@@ -28,5 +28,16 @@
   "bundleDependencies": [
     "@devshare/agent",
     "@devshare/console"
-  ]
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Koteeshwara-chary/devshare.git"
+  },
+  "homepage": "https://github.com/Koteeshwara-chary/devshare#readme",
+  "bugs": {
+    "url": "https://github.com/Koteeshwara-chary/devshare/issues"
+  }
 }

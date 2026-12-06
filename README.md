@@ -34,7 +34,7 @@ Once the gateway is deployed, a developer needs nothing from this repo —
 just the published CLI:
 
 ```bash
-npx devshare --gateway https://devshare.example.com
+npx @koteeshwara-chary/devshare --gateway https://devshare.example.com
 ```
 
 That opens a control panel on their own machine:
@@ -286,9 +286,22 @@ cd dist && npm publish
 ```
 
 The published tarball carries `@devshare/agent`, `@devshare/console` and
-`@devshare/protocol` inside it, so `npx devshare` works with only `ws` fetched
-from the registry. Verified by installing the tarball into an empty project
-and running both the CLI and the console from it.
+`@devshare/protocol` inside it, so `npx @koteeshwara-chary/devshare` works
+with only `ws` fetched from the registry. CI asserts the tarball is complete
+and installs it into an empty project on every push, because a naive publish
+would silently ship a CLI with no library code.
+
+Installing it globally gives you a plain `devshare` command:
+
+```bash
+npm install -g @koteeshwara-chary/devshare
+devshare                     # opens the console
+```
+
+Publishing is automated: create a GitHub release tagged `v0.1.0` and the
+`publish` workflow runs the tests, rebuilds `dist/`, checks the tag matches
+`package.json`, and publishes with npm provenance. It needs an `NPM_TOKEN`
+repository secret (an npm **Automation** token).
 
 To point developers at your gateway without them typing it each time:
 

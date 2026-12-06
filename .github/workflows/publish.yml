@@ -1,0 +1,65 @@
+name: Publish to npm
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Pack and inspect without publishing'
+        type: boolean
+        default: true
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
+      # Required for npm provenance, which signs the package so consumers can
+      # verify it was built from this repo by this workflow.
+      id-token: write
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          registry-url: 'https://registry.npmjs.org'
+          cache: npm
+
+      - run: npm ci
+
+      # Never publish something that does not pass its own tests.
+      - name: Run tests
+        run: npm test
+        env:
+          DEVSHARE_HOSTS_FILE: ${{ runner.temp }}/devshare-hosts
+          DEVSHARE_CERT_DIR: ${{ runner.temp }}/devshare-certs
+
+      - name: Build the publishable package
+        run: npm run build:npm
+
+      - name: Check the release tag matches the package version
+        if: github.event_name == 'release'
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          pkg="$(node -p "require('./dist/package.json').version")"
+          if [ "$tag" != "$pkg" ]; then
+            echo "::error::release tag $tag does not match package version $pkg"
+            exit 1
+          fi
+          echo "publishing version $pkg"
+
+      - name: Dry run
+        if: github.event_name == 'workflow_dispatch' && inputs.dry_run
+        working-directory: dist
+        run: npm publish --dry-run --access public
+
+      - name: Publish
+        if: github.event_name == 'release' || !inputs.dry_run
+        working-directory: dist
+        run: npm publish --access public --provenance
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
