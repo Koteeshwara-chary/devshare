@@ -103,3 +103,14 @@ test('the guard comes before the rules it has to beat', () => {
     assert.ok(guard !== -1 && guard < grid, `${dir}/app.css: guard must precede .grid`);
   }
 });
+
+test('every copy button in the page has a handler and a real target', () => {
+  // The welcome page's buttons shipped with data-copy but nothing listening.
+  const targets = [...html.matchAll(/data-copy="([^"]+)"/g)].map((m) => m[1]);
+  if (targets.length === 0) return;
+
+  assert.ok(js.includes('dataset.copy'), 'app.js must handle data-copy buttons');
+  for (const id of targets) {
+    assert.ok(html.includes(`id="${id}"`), `data-copy="${id}" points at nothing`);
+  }
+});

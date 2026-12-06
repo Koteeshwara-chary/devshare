@@ -53,6 +53,26 @@ const since = (timestamp) => {
   return `${Math.floor(seconds / 3600)}h`;
 };
 
+/**
+ * Copy `code`'s text, reporting the result on `button`. The Clipboard API
+ * needs a secure context, which a LAN address over plain http is not; there
+ * the text is selected instead so Ctrl+C still works.
+ */
+const copyFrom = async (code, button) => {
+  try {
+    await navigator.clipboard.writeText(code.textContent);
+    button.textContent = 'Copied';
+  } catch {
+    const range = document.createRange();
+    range.selectNodeContents(code);
+    const selection = window.getSelection();
+    selection.removeAllRanges();
+    selection.addRange(range);
+    button.textContent = 'Select + copy';
+  }
+  setTimeout(() => { button.textContent = 'Copy'; }, 1600);
+};
+
 /** Copy-to-clipboard row: a code box plus a button. */
 const copyRow = (text) => {
   const wrap = el('div', 'copyable');
@@ -60,24 +80,19 @@ const copyRow = (text) => {
   const button = el('button', 'copy', 'Copy');
 
   button.type = 'button';
-  button.addEventListener('click', async () => {
-    try {
-      await navigator.clipboard.writeText(text);
-      button.textContent = 'Copied';
-    } catch {
-      const range = document.createRange();
-      range.selectNodeContents(code);
-      const selection = window.getSelection();
-      selection.removeAllRanges();
-      selection.addRange(range);
-      button.textContent = 'Select + copy';
-    }
-    setTimeout(() => { button.textContent = 'Copy'; }, 1600);
-  });
+  button.addEventListener('click', () => copyFrom(code, button));
 
   wrap.append(code, button);
   return wrap;
 };
+
+// Buttons written into the page itself name their source with data-copy.
+document.addEventListener('click', (event) => {
+  const button = event.target.closest('button[data-copy]');
+  if (!button) return;
+  const code = document.getElementById(button.dataset.copy);
+  if (code) copyFrom(code, button);
+});
 
 const metaRow = (pairs) => {
   const dl = el('dl', 'meta');
