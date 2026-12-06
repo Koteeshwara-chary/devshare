@@ -395,6 +395,21 @@ async function gatewayInfo() {
   }
 }
 
+/**
+ * The three screens are mutually exclusive. Showing two at once produced a
+ * live-looking console whose every button answered 401.
+ */
+function showOnly(id) {
+  for (const section of ['welcome', 'auth-error', 'app']) {
+    show($(section), section === id);
+  }
+}
+
+function showDisconnected(message) {
+  showOnly('auth-error');
+  $('auth-error').querySelector('.alert').textContent = message;
+}
+
 /** The first-visit page: no console behind us, so say what to do about it. */
 function showWelcome() {
   const origin = window.location.origin;
@@ -403,7 +418,38 @@ function showWelcome() {
     : ` --gateway ${origin}`;
   $('welcome-command').textContent = `npx @koteeshwara-chary/devshare${flag}`;
   $('welcome-command-clone').textContent = `npm run console${flag ? ` --${flag}` : ''}`;
-  show($('welcome'), true);
+  showOnly('welcome');
+}
+
+/**
+ * Keep polling, but hand the screen back when the console itself goes away -
+ * Ctrl+C, an expired session, or a gateway redeploy that wiped it. A couple
+ * of misses are tolerated so a blip does not throw the user out.
+ */
+const POLL_MISSES_ALLOWED = 3;
+
+function startPolling() {
+  let misses = 0;
+  clearInterval(state.poll);
+
+  state.poll = setInterval(async () => {
+    try {
+      await refresh();
+      misses = 0;
+    } catch {
+      misses += 1;
+      if (misses < POLL_MISSES_ALLOWED) return;
+
+      clearInterval(state.poll);
+      state.poll = null;
+
+      if (await gatewayInfo()) { showWelcome(); return; }
+      showDisconnected(
+        'Lost the connection to your DevShare console. Start it again, ' +
+        'then reload this page.'
+      );
+    }
+  }, 1500);
 }
 
 $('welcome-form').addEventListener('submit', async (event) => {
@@ -444,19 +490,18 @@ async function boot() {
     // not an authorisation failure.
     if (await gatewayInfo()) { showWelcome(); return; }
 
-    show($('auth-error'), true);
-    $('auth-error').querySelector('.alert').textContent = TOKEN
+    showDisconnected(TOKEN
       ? error.message
       : 'This browser has not been authorised yet. Open the link printed by ' +
-        '`npm run console` once — it carries a token and is remembered here.';
+        '`npm run console` once — it carries a token and is remembered here.');
     return;
   }
 
-  show($('app'), true);
+  showOnly('app');
   window.history.replaceState({}, '', window.location.pathname);
 
   api('/api/scan').then((data) => renderDetected(data.ports)).catch(() => {});
-  state.poll = setInterval(() => refresh().catch(() => {}), 1500);
+  startPolling();
 }
 
 boot();
