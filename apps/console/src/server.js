@@ -51,6 +51,10 @@ class DevShareConsole {
     this.shares = new Map();
     this.receives = new Map();
     this.server = null;
+    // Set once this console is reachable through the gateway, so its own page
+    // served from there counts as same-origin. Null until that succeeds.
+    this.publicOrigin = null;
+    this.publicUrl = null;
   }
 
   get url() {
@@ -376,14 +380,18 @@ const cookieToken = (req) => {
  * would attach it. SameSite=Strict keeps it off cross-site requests, and this
  * check rejects anything that still arrives carrying a foreign Origin.
  */
-const originAllowed = (req, port) => {
+const originAllowed = (req, port, publicOrigin = null) => {
   const origin = req.headers.origin;
   if (!origin) return true; // same-origin navigations send none
-  return [
+  const allowed = [
     `http://127.0.0.1:${port}`,
     `http://localhost:${port}`,
     `http://[::1]:${port}`
-  ].includes(origin);
+  ];
+  // When this console is published through the gateway, its own page is
+  // served from there, so that exact origin is ours too. Nothing else is.
+  if (publicOrigin) allowed.push(publicOrigin);
+  return allowed.includes(origin);
 };
 
 const createConsoleServer = (options = {}) => {
@@ -412,7 +420,7 @@ const createConsoleServer = (options = {}) => {
       return;
     }
 
-    if (!originAllowed(req, console_.port)) {
+    if (!originAllowed(req, console_.port, console_.publicOrigin)) {
       json(res, 403, { error: 'Cross-origin requests are not accepted' });
       return;
     }

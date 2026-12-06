@@ -3,7 +3,7 @@
 const API = '/__devshare/api';
 const $ = (id) => document.getElementById(id);
 
-const state = { shareKey: null, sessionId: null, poll: null };
+const state = { shareKey: null, sessionId: null, localUrl: null, poll: null };
 
 /* ---------------------------------------------------------------- utils */
 
@@ -48,23 +48,37 @@ document.addEventListener('click', async (event) => {
   setTimeout(() => { button.textContent = original; }, 1600);
 });
 
-/* -------------------------------------------------- the commands */
+/* ------------------------------------------------------------ commands */
 
-/**
- * Both commands need the gateway's address unless it is the local default,
- * so they are built from the origin this page was served from.
- */
+const PKG = 'npx @koteeshwara-chary/devshare';
+
+/** The gateway only needs naming when it is not the local default. */
 const gatewayFlag = () => (
   /^https?:\/\/(localhost|127\.0\.0\.1):8080$/.test(window.location.origin)
     ? ''
     : ` --gateway ${window.location.origin}`
 );
 
-const PKG = 'npx @koteeshwara-chary/devshare';
+const targetFromInput = () =>
+  ($('local-url').value.trim() || 'http://localhost:3000').replace(/\/+$/, '');
 
-function renderCommands() {
-  $('console-command').textContent = `${PKG}${gatewayFlag()}`;
-  $('quick-command').textContent = `${PKG} share 3000${gatewayFlag()}`;
+/** One-shot: creates the share and connects it, without this page. */
+function renderQuickCommand() {
+  $('quick-command').textContent = `${PKG} ${targetFromInput()}${gatewayFlag()}`;
+}
+
+function renderConsoleCommand() {
+  $('console-command').textContent = `${PKG} console${gatewayFlag()}`;
+}
+
+/**
+ * Attaches the developer's machine to a share this page already created.
+ * The CLI's rejoin form is positional: <url> <session-id> <share-key> [gateway].
+ */
+function renderConnectCommand({ localUrl, sessionId, shareKey }) {
+  const args = `${localUrl} ${sessionId} ${shareKey} ${window.location.origin}`;
+  $('connect-command').textContent = `${PKG} ${args}`;
+  $('connect-command-clone').textContent = `npm run share -- ${args}`;
 }
 
 /** The receiver-side command, kept in sync with the key they typed. */
@@ -76,16 +90,18 @@ function renderReceiveCommand() {
   $('receive-command').textContent = `${PKG} receive ${link}`;
 }
 
+$('local-url').addEventListener('input', renderQuickCommand);
 $('receive-key').addEventListener('input', renderReceiveCommand);
-renderCommands();
+renderQuickCommand();
+renderConsoleCommand();
 renderReceiveCommand();
 
 /* ------------------------------------------------- monitoring a share */
 
 const STATUS_COPY = {
-  pending: 'Waiting for the agent to connect',
+  pending: 'Link is live — run step 1 to connect your machine',
   online: 'Online — your collaborator can open the link',
-  offline: 'Agent offline — the link stays valid, restart the agent'
+  offline: 'Your machine disconnected — the link stays valid, run step 1 again'
 };
 
 function renderStatus(data) {
@@ -102,10 +118,22 @@ function renderStatus(data) {
 
 function renderShare(data) {
   state.shareKey = data.shareKey;
-  state.sessionId = data.sessionId;
+  state.sessionId = data.sessionId || state.sessionId;
+  state.localUrl = data.localUrl || state.localUrl;
 
   $('receiver-url').textContent = data.receiverUrl;
   $('share-key').textContent = data.shareKey;
+
+  // Step 1 doubles as the reconnect command, so it stays available while the
+  // share is pending or offline and disappears once the machine is attached.
+  if (state.sessionId) {
+    renderConnectCommand({
+      localUrl: state.localUrl || 'http://localhost:3000',
+      sessionId: state.sessionId,
+      shareKey: data.shareKey
+    });
+  }
+  show($('connect-step'), Boolean(state.sessionId) && data.status !== 'online');
 
   const lanList = $('lan-list');
   lanList.textContent = '';
@@ -118,7 +146,6 @@ function renderShare(data) {
   }
   show($('lan-details'), (data.lanUrls || []).length > 0);
 
-  show($('share-intro'), false);
   show($('share-result'), true);
   renderStatus(data);
 }
@@ -145,6 +172,39 @@ function startMonitoring(shareKey) {
   state.poll = setInterval(tick, 2000);
 }
 
+/* --------------------------------------------------- creating a share */
+
+$('share-form').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const button = $('share-submit');
+  button.disabled = true;
+  setError($('share-error'), '');
+
+  try {
+    const localUrl = targetFromInput();
+    const data = await api(`${API}/sessions`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ localUrl })
+    });
+
+    state.sessionId = data.sessionId;
+    state.localUrl = data.localUrl || localUrl;
+
+    renderShare(data);
+    startMonitoring(data.shareKey);
+
+    // Survive a reload: the key alone is enough to pick the share back up.
+    window.history.replaceState(
+      {}, '', `${window.location.pathname}?monitor=${encodeURIComponent(data.shareKey)}`
+    );
+  } catch (error) {
+    setError($('share-error'), error.message);
+  } finally {
+    button.disabled = false;
+  }
+});
+
 $('end-share').addEventListener('click', async () => {
   if (!state.sessionId) return;
   try {
@@ -153,8 +213,8 @@ $('end-share').addEventListener('click', async () => {
   clearInterval(state.poll);
   state.shareKey = null;
   state.sessionId = null;
+  state.localUrl = null;
   show($('share-result'), false);
-  show($('share-intro'), true);
   window.history.replaceState({}, '', window.location.pathname);
 });
 
@@ -175,8 +235,8 @@ $('receive-form').addEventListener('submit', async (event) => {
     if (data.status !== 'online') {
       setError(
         $('receive-error'),
-        'That key is valid, but the developer’s agent is not connected right now. ' +
-        'Ask them to start it, then try again.'
+        'That key is valid, but the developer’s machine is not connected ' +
+        'right now. Ask them to start it, then try again.'
       );
       return;
     }
@@ -195,7 +255,7 @@ $('receive-form').addEventListener('submit', async (event) => {
 
 const params = new URLSearchParams(window.location.search);
 
-// ?monitor=<key> comes from the agent's terminal output.
+// ?monitor=<key> comes from the terminal output, or from a page reload.
 const monitorKey = params.get('monitor');
 if (monitorKey) startMonitoring(monitorKey);
 

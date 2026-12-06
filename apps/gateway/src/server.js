@@ -65,7 +65,24 @@ const normalisePublicUrl = (value) => {
 const PUBLIC_URL = normalisePublicUrl(process.env.PUBLIC_URL);
 
 const UI_PREFIX = '/__devshare';
-const PUBLIC_DIR = path.join(__dirname, '..', 'public');
+
+/**
+ * There is one UI, and it is the console's.
+ *
+ * Serving a second, gateway-flavoured page only ever produced a lookalike
+ * whose buttons could not work: the gateway cannot reach anybody's localhost.
+ * So the gateway serves the console's own page instead. With a console
+ * attached to this browser the page is fully live, proxied to that console;
+ * without one it shows its own "not authorised yet" banner, which is the
+ * truth rather than a dead form.
+ */
+const PUBLIC_DIR = path.join(
+  path.dirname(require.resolve('@devshare/console/package.json')),
+  'public'
+);
+
+/** Assets the console's page asks for at the root. */
+const ROOT_ASSETS = new Set(['/app.css', '/app.js']);
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -281,9 +298,11 @@ const server = http.createServer(async (req, res) => {
       return;
     }
 
+    // The query survives the hop: the shared app may need it, and the console
+    // sharing itself passes its own token this way.
     res.writeHead(302, {
       'set-cookie': buildSetCookie(key, req),
-      location: '/',
+      location: `/${url.search || ''}`,
       'cache-control': 'no-store'
     });
     res.end();
@@ -304,9 +323,20 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
-  // 6. No share cookie: the landing page.
-  if (url.pathname === '/') {
-    serveStatic(res, 'index.html');
+  // 6. No share cookie: the console's page, served by us.
+  if (url.pathname === '/' || ROOT_ASSETS.has(url.pathname)) {
+    serveStatic(res, url.pathname === '/' ? 'index.html' : url.pathname.slice(1));
+    return;
+  }
+
+  // That page talks to a console over /api. Reaching here means this browser
+  // has no console attached, so answer in the shape the page expects - it
+  // then explains how to attach one instead of failing silently.
+  if (url.pathname.startsWith('/api/')) {
+    json(res, 401, {
+      error: 'This browser is not connected to a DevShare console yet. ' +
+        'Run `npm run console` and open the link it prints, once.'
+    });
     return;
   }
 

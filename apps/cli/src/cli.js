@@ -22,7 +22,10 @@ DevShare - share a local dev server, or receive someone else's.
 
 Open the graphical console (easiest - does everything below):
   devshare
-  devshare console [--console-port 4040] [--no-open]
+  devshare console [--console-port 4040] [--no-open] [--no-remote]
+
+  The console publishes itself through the gateway, so the same control
+  panel is reachable from anywhere. --no-remote keeps it local only.
 
 Share your server (run on the developer's machine):
   devshare <port|url> [--gateway <url>] [--quiet]
@@ -93,6 +96,7 @@ const parseArgs = (argv) => {
     if (arg === '--lan') { options.lan = true; continue; }
     if (arg === '--list') { options.list = true; continue; }
     if (arg === '--no-open') { options.noOpen = true; continue; }
+    if (arg === '--no-remote') { options.noRemote = true; continue; }
     if (arg === '--https') { options.https = true; continue; }
     if (arg === '--clean') { options.clean = true; continue; }
 
@@ -463,7 +467,8 @@ const main = async () => {
     return start({
       port: Number(options.consolePort || 4040),
       gateway: options.gateway || DEFAULT_GATEWAY,
-      open: !options.noOpen
+      open: !options.noOpen,
+      remote: !options.noRemote
     });
   }
 
@@ -472,7 +477,8 @@ const main = async () => {
     return start({
       port: Number(options.consolePort || 4040),
       gateway: options.gateway || DEFAULT_GATEWAY,
-      open: !options.noOpen
+      open: !options.noOpen,
+      remote: !options.noRemote
     });
   }
   if (verb === 'receive') return runReceive(positional.slice(1), options);

@@ -12,11 +12,105 @@
 <header class="masthead">
   <div class="wrap">
     <h1>DevShare</h1>
-    <p>Open someone's local development server, or watch one you are sharing.</p>
+    <p>Share a local development server with someone else, without deploying.</p>
   </div>
 </header>
 
 <main class="wrap grid">
+
+  <!-- ───────────────────────── Sharer ───────────────────────── -->
+  <section class="card" aria-labelledby="share-title">
+    <div class="card-head">
+      <span class="role-badge role-share">Sharer</span>
+      <h2 id="share-title">Share your server</h2>
+    </div>
+
+    <form id="share-form" autocomplete="off">
+      <label for="local-url">Which address are you sharing?</label>
+      <input id="local-url" name="local-url" type="url" required
+             value="http://localhost:3000" placeholder="http://localhost:3000">
+      <button class="primary" type="submit" id="share-submit">Create share link</button>
+      <p class="hint">
+        Creates the link straight away. One command then connects your
+        machine to it &mdash; a web page cannot reach your
+        <code class="inline">localhost</code> on its own.
+      </p>
+    </form>
+
+    <div id="share-error" class="alert error" hidden></div>
+
+    <div id="share-result" hidden>
+      <div class="status-row">
+        <span id="status-dot" class="dot"></span>
+        <span id="status-text">Checking…</span>
+        <button id="end-share" class="ghost" type="button">End share</button>
+      </div>
+
+      <div class="step" id="connect-step">
+        <h3><span class="num">1</span> Connect your machine</h3>
+        <div class="copyable">
+          <code id="connect-command"></code>
+          <button class="copy" type="button" data-copy="connect-command">Copy</button>
+        </div>
+        <p class="hint">
+          Leave it running for as long as you want to share. The status above
+          turns green the moment it connects.
+        </p>
+        <details class="advanced">
+          <summary>Working from a clone of the repo?</summary>
+          <div class="copyable">
+            <code id="connect-command-clone"></code>
+            <button class="copy" type="button" data-copy="connect-command-clone">Copy</button>
+          </div>
+        </details>
+      </div>
+
+      <div class="step">
+        <h3><span class="num">2</span> Send this link to your collaborator</h3>
+        <div class="copyable">
+          <code id="receiver-url"></code>
+          <button class="copy" type="button" data-copy="receiver-url">Copy</button>
+        </div>
+        <p class="hint">
+          Or give them just the key to paste on the right:
+          <code id="share-key" class="inline"></code>
+        </p>
+        <details id="lan-details" hidden>
+          <summary>Same Wi-Fi instead?</summary>
+          <ul id="lan-list" class="lan-list"></ul>
+        </details>
+      </div>
+
+      <dl class="meta">
+        <div><dt>Requests served</dt><dd id="request-count">0</dd></div>
+        <div><dt>Sharing</dt><dd id="meta-local"></dd></div>
+      </dl>
+    </div>
+
+    <details class="advanced">
+      <summary>Prefer to do it all from your terminal?</summary>
+      <div class="copyable">
+        <code id="quick-command"></code>
+        <button class="copy" type="button" data-copy="quick-command">Copy</button>
+      </div>
+      <p class="hint">
+        Creates the share and connects it in one step, then prints the link
+        plus a <strong>Monitor</strong> URL that opens this panel live.
+      </p>
+    </details>
+
+    <details class="advanced">
+      <summary>Or drive it from a panel on your own machine</summary>
+      <div class="copyable">
+        <code id="console-command"></code>
+        <button class="copy" type="button" data-copy="console-command">Copy</button>
+      </div>
+      <p class="hint">
+        Opens a local control panel that can also scan your ports, run
+        several shares at once and receive shares.
+      </p>
+    </details>
+  </section>
 
   <!-- ──────────────────────── Receiver ──────────────────────── -->
   <section class="card" aria-labelledby="receive-title">
@@ -66,80 +160,6 @@
         cookies).
       </p>
     </details>
-  </section>
-
-  <!-- ───────────────────────── Sharer ───────────────────────── -->
-  <section class="card" aria-labelledby="share-title">
-    <div class="card-head">
-      <span class="role-badge role-share">Sharer</span>
-      <h2 id="share-title">Share your server</h2>
-    </div>
-
-    <!-- Shown until ?monitor=<key> puts a real share on screen. -->
-    <div id="share-intro">
-      <p class="hint">
-        Sharing has to start on <em>your</em> machine: something there must
-        hold open a connection to this gateway and forward requests to your
-        <code class="inline">localhost</code>. A web page served from this
-        site cannot reach your machine, so this one cannot do it for you.
-      </p>
-
-      <div class="copyable">
-        <code id="console-command">npx @koteeshwara-chary/devshare</code>
-        <button class="copy" type="button" data-copy="console-command">Copy</button>
-      </div>
-      <p class="hint">
-        Run that once. It starts a small control panel on your machine and
-        opens it in your browser &mdash; pick a port, press a button, get a
-        link. No further commands.
-      </p>
-
-      <details class="advanced">
-        <summary>Skip the panel and share in one command</summary>
-        <div class="copyable">
-          <code id="quick-command"></code>
-          <button class="copy" type="button" data-copy="quick-command">Copy</button>
-        </div>
-        <p class="hint">
-          Replace <code class="inline">3000</code> with your port. It prints
-          the link to send, plus a <strong>Monitor</strong> URL that opens
-          right here and shows the share live.
-        </p>
-      </details>
-    </div>
-
-    <div id="share-error" class="alert error" hidden></div>
-
-    <!-- Filled in by ?monitor=<key>. The gateway holds this state, so this
-         part of the page is genuinely live. -->
-    <div id="share-result" hidden>
-      <div class="status-row">
-        <span id="status-dot" class="dot"></span>
-        <span id="status-text">Checking…</span>
-        <button id="end-share" class="ghost" type="button">End share</button>
-      </div>
-
-      <div class="step">
-        <h3>Send this link to your collaborator</h3>
-        <div class="copyable">
-          <code id="receiver-url"></code>
-          <button class="copy" type="button" data-copy="receiver-url">Copy</button>
-        </div>
-        <p class="hint">
-          Or give them just the key to paste on the left:
-          <code id="share-key" class="inline"></code>
-        </p>
-        <details id="lan-details" hidden>
-          <summary>Same Wi-Fi instead?</summary>
-          <ul id="lan-list" class="lan-list"></ul>
-        </details>
-      </div>
-
-      <dl class="meta">
-        <div><dt>Requests served</dt><dd id="request-count">0</dd></div>
-        <div><dt>Sharing</dt><dd id="meta-local"></dd></div>
-      </dl>
-    </div>
   </section>
 
 </main>

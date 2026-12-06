@@ -248,3 +248,47 @@ test('a wrong cookie value is rejected', async () => {
   });
   assert.strictEqual(res.status, 401);
 });
+
+test('the gateway origin is accepted only once the console is published there', async () => {
+  const gatewayOrigin = 'https://gw.example.com';
+  const call = () => request('/api/state', {
+    method: 'POST',
+    headers: {
+      cookie: `devshare_console=${consoleApp.token}`,
+      origin: gatewayOrigin
+    }
+  });
+
+  // Before publishing, the gateway is just another foreign site.
+  assert.strictEqual((await call()).status, 403);
+
+  consoleApp.publicOrigin = gatewayOrigin;
+  try {
+    // Published: its own page served from there is same-origin, so this gets
+    // past the CSRF check and fails later on the route instead.
+    assert.notStrictEqual((await call()).status, 403);
+
+    // One origin is allowed, not a family of them.
+    for (const other of ['https://gw.example.com.evil.net', 'http://gw.example.com']) {
+      const res = await request('/api/state', {
+        method: 'POST',
+        headers: { cookie: `devshare_console=${consoleApp.token}`, origin: other }
+      });
+      assert.strictEqual(res.status, 403, `${other} must still be refused`);
+    }
+  } finally {
+    consoleApp.publicOrigin = null;
+  }
+});
+
+test('publishing does not weaken the token requirement', async () => {
+  consoleApp.publicOrigin = 'https://gw.example.com';
+  try {
+    const res = await request('/api/state', {
+      headers: { origin: 'https://gw.example.com' }
+    });
+    assert.strictEqual(res.status, 401);
+  } finally {
+    consoleApp.publicOrigin = null;
+  }
+});
