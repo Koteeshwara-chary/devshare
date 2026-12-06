@@ -317,11 +317,44 @@ over the internet it must be deployed somewhere both people can reach.
 
 ### Render
 
-`render.yaml` is included:
+`render.yaml` is a Render **Blueprint**, not a GitHub workflow. Render reads
+it only when the service is created from a Blueprint; a service created by
+hand ignores the file and falls back to Render's own defaults
+(`npm install` / `npm start`).
 
-1. Push this repo to GitHub and create a Render **Web Service** from it.
-2. After the first deploy, set `PUBLIC_URL` to the assigned URL
-   (`https://devshare-gateway.onrender.com`) and redeploy.
+**From the Blueprint** — Render → **New → Blueprint** → pick this repo. It
+reads `render.yaml` and prompts for `PUBLIC_URL`.
+
+**By hand** — Render → New → **Web Service** → pick this repo, then set:
+
+| Setting | Value |
+|---|---|
+| Build Command | `npm ci` |
+| Start Command | `npm start` |
+| Health Check Path | `/healthz` |
+
+Either way, set `PUBLIC_URL` to the assigned URL once it exists
+(`https://devshare-gateway.onrender.com`, no trailing slash) and redeploy.
+Without it the UI hands out `localhost` links instead of `https://` and
+`wss://` ones.
+
+### Deploying from CI
+
+Render auto-deploys on push by default, which is enough for most people. To
+deploy only after the tests pass instead, turn Render's auto-deploy **off**
+and let CI trigger it:
+
+1. Render → your service → **Settings → Deploy Hook** → copy the URL.
+2. GitHub → **Settings → Secrets and variables → Actions**:
+   - secret `RENDER_DEPLOY_HOOK` = that URL (it embeds a key, so it is a
+     secret, never a variable)
+   - variable `RENDER_SERVICE_URL` = `https://devshare-gateway.onrender.com`
+     (optional; enables the post-deploy health check)
+
+The `deploy` job in `ci.yml` then runs on pushes to `main`, only after the
+whole test matrix and the packaging gate are green, and polls `/healthz`
+until the new build answers. With no secret set it logs a notice and skips,
+so forks and clones are unaffected.
 
 `PUBLIC_URL` is what makes the UI hand out `https://` receiver links and
 `wss://` agent commands instead of `localhost` ones.

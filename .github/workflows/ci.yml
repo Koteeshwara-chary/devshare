@@ -107,3 +107,56 @@ jobs:
           echo '{"name":"consumer","private":true}' > package.json
           npm install "$GITHUB_WORKSPACE/$TARBALL"
           ./node_modules/.bin/devshare --help | head -3
+
+  deploy:
+    name: deploy gateway to Render
+    # Only after the whole matrix and the packaging gate are green.
+    needs: [test, package]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Trigger the Render deploy hook
+        env:
+          HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
+        run: |
+          if [ -z "$HOOK" ]; then
+            echo "::notice::RENDER_DEPLOY_HOOK is not set — skipping deploy."
+            echo "Add it under Settings > Secrets and variables > Actions."
+            exit 0
+          fi
+
+          # The hook URL embeds a key, so never echo it.
+          status="$(curl -sS -o body.txt -w '%{http_code}' -X POST "$HOOK")"
+          echo "Render responded $status"
+          cat body.txt || true
+
+          if [ "$status" -ge 300 ]; then
+            echo "::error::Render deploy hook returned $status"
+            exit 1
+          fi
+
+      - name: Wait for the new build to come up
+        # A step's `if` is evaluated before its own `env:` block, so this must
+        # read the variable directly rather than through env.SERVICE_URL.
+        if: vars.RENDER_SERVICE_URL != ''
+        env:
+          SERVICE_URL: ${{ vars.RENDER_SERVICE_URL }}
+        run: |
+          echo "Polling $SERVICE_URL/healthz"
+          # A free instance can take a couple of minutes to build and boot.
+          for attempt in $(seq 1 60); do
+            # curl already prints 000 on a connection failure, so do not add
+            # another fallback or the log reads "000000".
+            status="$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 \
+              "$SERVICE_URL/healthz" 2>/dev/null || true)"
+            status="${status:-000}"
+            if [ "$status" = "200" ]; then
+              echo "healthy after $((attempt * 10))s"
+              exit 0
+            fi
+            echo "  attempt $attempt: $status"
+            sleep 10
+          done
+          echo "::error::$SERVICE_URL/healthz never returned 200"
+          exit 1
