@@ -5,6 +5,7 @@ const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
 const { execFile } = require('child_process');
+const mkcert = require('./mkcert');
 
 /**
  * Certificates for the receiver's local HTTPS server.
@@ -17,7 +18,10 @@ const { execFile } = require('child_process');
  * Preference order:
  *   1. A certificate the user supplied   — their own CA, nothing to trust.
  *   2. mkcert                            — locally trusted, no browser warning.
- *   3. openssl                           — self-signed, one-time warning.
+ *                                          Downloaded and set up on request.
+ *   3. openssl                           — self-signed, one-time warning. Only
+ *                                          when the user declined mkcert, or
+ *                                          mkcert has no build for this machine.
  */
 
 const CERT_DIR = process.env.DEVSHARE_CERT_DIR ||
@@ -72,8 +76,10 @@ const paths = (hostname) => {
  * in the share rather than a one-time setup step. Best effort per platform;
  * null means "could not tell".
  */
-const isMkcertCaInstalled = async () => {
-  const root = await run('mkcert', ['-CAROOT']);
+const isMkcertCaInstalled = async (binary) => {
+  const command = binary || await mkcert.findMkcert();
+  if (!command) return null;
+  const root = await run(command, ['-CAROOT']);
   if (!root.ok) return null;
 
   const caRoot = root.stdout.trim();
@@ -109,16 +115,16 @@ const isMkcertCaInstalled = async () => {
   });
 };
 
-const generateWithMkcert = async (hostname) => {
+const generateWithMkcert = async (hostname, binary) => {
   const target = paths(hostname);
-  const result = await run('mkcert', [
+  const result = await run(binary, [
     '-cert-file', target.cert,
     '-key-file', target.key,
     ...names(hostname)
   ]);
   if (!result.ok || !fs.existsSync(target.cert)) return null;
 
-  const installed = await isMkcertCaInstalled();
+  const installed = await isMkcertCaInstalled(binary);
   return {
     ...readPair(target.cert, target.key),
     source: 'mkcert',
@@ -149,7 +155,30 @@ const generateWithOpenssl = async (hostname) => {
  * Resolve a certificate for `hostname`, generating and caching one if needed.
  * Throws with instructions rather than a stack trace when nothing is available.
  */
-const resolveCertificate = async ({ hostname, certPath, keyPath } = {}) => {
+/** True when this certificate was issued by an mkcert CA. */
+const issuedByMkcert = (certPem) => {
+  try {
+    return /mkcert/i.test(new crypto.X509Certificate(certPem).issuer);
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * @param {object}  options
+ * @param {string}  [options.hostname]
+ * @param {string}  [options.certPath]
+ * @param {string}  [options.keyPath]
+ * @param {boolean} [options.installMkcert]
+ *   true  - the user agreed: download mkcert if needed and trust its CA.
+ *   false - the user declined: fall back to a self-signed certificate.
+ *   unset - not asked yet: if mkcert is missing or untrusted, throw an error
+ *           with `needsConfirmation` so the caller can ask.
+ * @param {function} [options.log]
+ */
+const resolveCertificate = async ({
+  hostname, certPath, keyPath, installMkcert, log = () => {}
+} = {}) => {
   if (certPath || keyPath) {
     if (!certPath || !keyPath) {
       throw new Error('Pass both --cert and --key, or neither.');
@@ -163,16 +192,44 @@ const resolveCertificate = async ({ hostname, certPath, keyPath } = {}) => {
   fs.mkdirSync(CERT_DIR, { recursive: true });
   const target = paths(hostname);
 
-  // Reuse a cached certificate while it is still good.
+  // Reuse a cached certificate while it is still good. A self-signed one is
+  // only reused if the user has declined mkcert - otherwise it would keep
+  // producing a browser warning that mkcert can now remove.
   if (fs.existsSync(target.cert) && fs.existsSync(target.key)) {
     const pair = readPair(target.cert, target.key);
-    if (isUsable(pair.cert)) {
+    if (isUsable(pair.cert) && (issuedByMkcert(pair.cert) || installMkcert === false)) {
       return { ...pair, source: 'cached', trusted: null };
     }
   }
 
-  if (await has('mkcert')) {
-    const generated = await generateWithMkcert(hostname);
+  // An mkcert that is already set up is always used. The user's answer only
+  // decides whether DevShare may download it or trust its CA.
+  let binary = await mkcert.findMkcert();
+  const caInstalled = binary ? await isMkcertCaInstalled(binary) : false;
+  const supported = Boolean(binary || mkcert.assetFor());
+  const needsSetup = supported && (!binary || caInstalled === false);
+
+  if (needsSetup && installMkcert !== false) {
+    if (installMkcert !== true) {
+      const error = new Error(binary
+        ? 'HTTPS without a browser warning needs the mkcert certificate ' +
+          'authority to be trusted on this machine. DevShare will add it ' +
+          '(Windows asks you to confirm; macOS asks for your password).'
+        : 'HTTPS without a browser warning needs mkcert, which is not ' +
+          `installed. DevShare will download mkcert ${mkcert.VERSION} ` +
+          '(about 5 MB, checksum-verified) into ~/.devshare/bin and add its ' +
+          'certificate authority to this machine, so browsers here trust the ' +
+          'certificates it makes. Say no to use a self-signed certificate ' +
+          'instead, which works but shows a warning.');
+      error.needsConfirmation = true;
+      error.confirm = 'mkcert';
+      throw error;
+    }
+    ({ binary } = await mkcert.ensureMkcert({ log }));
+  }
+
+  if (binary) {
+    const generated = await generateWithMkcert(hostname, binary);
     if (generated) return generated;
   }
 
@@ -190,6 +247,7 @@ const resolveCertificate = async ({ hostname, certPath, keyPath } = {}) => {
 
 module.exports = {
   resolveCertificate,
+  issuedByMkcert,
   isMkcertCaInstalled,
   isUsable,
   names,

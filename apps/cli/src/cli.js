@@ -44,15 +44,18 @@ Receive a shared server (run on the collaborator's machine):
   --port <n>        Local port to serve on
                     (default 3000; 80 with --host; 443 with --host --https)
   --https           Serve over HTTPS locally. Needed for service workers,
-                    WebCrypto, camera/mic and Secure cookies. Uses mkcert
-                    when installed (no browser warning), else openssl.
+                    WebCrypto, camera/mic and Secure cookies. Offers to
+                    install mkcert so the browser shows no warning.
   --cert <file>     Use your own certificate instead of a generated one
   --key <file>      Private key for --cert
   --host <name>     Also map this hostname to 127.0.0.1 in your hosts file.
                     Needs administrator rights. Removed again on exit.
   --gateway <url>   Gateway, when you pass a bare key instead of a link
   --lan             Listen on all interfaces, not just 127.0.0.1
-  --yes             Skip the confirmation for non-local hostnames
+  --yes             Answer yes to confirmations: overriding a non-local
+                    hostname, and installing mkcert for --https
+  --no-mkcert       With --https, use a self-signed certificate instead of
+                    installing mkcert (works, but the browser warns)
 
 Manage hosts entries DevShare created:
   devshare hosts --list
@@ -98,6 +101,7 @@ const parseArgs = (argv) => {
     if (arg === '--list') { options.list = true; continue; }
     if (arg === '--no-open') { options.noOpen = true; continue; }
     if (arg === '--no-remote') { options.noRemote = true; continue; }
+    if (arg === '--no-mkcert') { options.noMkcert = true; continue; }
     if (arg === '--https') { options.https = true; continue; }
     if (arg === '--clean') { options.clean = true; continue; }
 
@@ -300,11 +304,32 @@ const runReceive = async (positional, options) => {
 
   let tls = null;
   if (useTls) {
-    tls = await resolveCertificate({
+    const certOptions = {
       hostname: hostname || 'localhost',
       certPath: options.cert,
-      keyPath: options.key
-    });
+      keyPath: options.key,
+      // --no-mkcert declines, --yes agrees, otherwise ask if it comes up.
+      installMkcert: options.noMkcert ? false : (options.yes ? true : undefined),
+      log: (message) => console.log(`[Receiver] ${message}`)
+    };
+
+    try {
+      tls = await resolveCertificate(certOptions);
+    } catch (error) {
+      if (error.confirm !== 'mkcert') throw error;
+      if (!process.stdin.isTTY) {
+        throw new Error(
+          `${error.message}
+Pass --yes to install mkcert, or --no-mkcert for a ` +
+          'self-signed certificate.'
+        );
+      }
+      console.log('');
+      console.log(`  ${error.message}`);
+      console.log('');
+      const ok = await confirm('  Install mkcert now? (No uses a self-signed certificate) [y/N] ');
+      tls = await resolveCertificate({ ...certOptions, installMkcert: ok });
+    }
 
     const note = tls.source === 'provided' ? 'your certificate'
       : tls.source === 'cached' ? 'a cached certificate'

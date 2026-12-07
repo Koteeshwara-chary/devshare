@@ -74,7 +74,7 @@ test('isUsable rejects junk and expired certificates', () => {
 });
 
 test('generates a usable certificate and caches it', async () => {
-  const first = await tls.resolveCertificate({ hostname: 'cert-test.local' });
+  const first = await tls.resolveCertificate({ hostname: 'cert-test.local', installMkcert: false });
 
   assert.match(first.cert, /BEGIN CERTIFICATE/);
   assert.match(first.key, /BEGIN (RSA )?PRIVATE KEY/);
@@ -86,7 +86,7 @@ test('generates a usable certificate and caches it', async () => {
   assert.strictEqual(tls.isUsable(first.cert), true);
 
   // Second call must reuse the cached pair rather than regenerate.
-  const second = await tls.resolveCertificate({ hostname: 'cert-test.local' });
+  const second = await tls.resolveCertificate({ hostname: 'cert-test.local', installMkcert: false });
   assert.strictEqual(second.source, 'cached');
   assert.strictEqual(second.cert, first.cert);
 });
@@ -126,7 +126,7 @@ test('mkcert CA installation state is detected, not assumed', async () => {
 });
 
 test('a generated mkcert certificate reports whether its CA is trusted', async () => {
-  const result = await tls.resolveCertificate({ hostname: 'ca-check.local' });
+  const result = await tls.resolveCertificate({ hostname: 'ca-check.local', installMkcert: false });
   if (result.source !== 'mkcert') return; // openssl path covered elsewhere
 
   // trusted must never be a bare `true` when the CA is not installed, or the
@@ -138,7 +138,7 @@ test('a generated mkcert certificate reports whether its CA is trusted', async (
 
 test('the certificate is issued for the hostname the receiver chose', async () => {
   for (const hostname of ['myapp.local', 'staging.acme.test', 'shop.internal']) {
-    const result = await tls.resolveCertificate({ hostname });
+    const result = await tls.resolveCertificate({ hostname, installMkcert: false });
     const parsed = new crypto.X509Certificate(result.cert);
     const sans = parsed.subjectAltName;
 
@@ -152,8 +152,8 @@ test('the certificate is issued for the hostname the receiver chose', async () =
 });
 
 test('each hostname gets its own cached pair, never a shared one', async () => {
-  const a = await tls.resolveCertificate({ hostname: 'one.local' });
-  const b = await tls.resolveCertificate({ hostname: 'two.local' });
+  const a = await tls.resolveCertificate({ hostname: 'one.local', installMkcert: false });
+  const b = await tls.resolveCertificate({ hostname: 'two.local', installMkcert: false });
 
   assert.notStrictEqual(a.cert, b.cert, 'certificates must not be reused across hostnames');
   assert.notStrictEqual(tls.paths('one.local').cert, tls.paths('two.local').cert);
@@ -168,7 +168,7 @@ test('a TLS server using the generated cert answers for that SNI', async () => {
   const tlsSock = require('tls');
 
   const hostname = 'sni-test.local';
-  const pair = await tls.resolveCertificate({ hostname });
+  const pair = await tls.resolveCertificate({ hostname, installMkcert: false });
 
   const server = https.createServer(
     { key: pair.key, cert: pair.cert },

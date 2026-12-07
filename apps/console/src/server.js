@@ -139,7 +139,9 @@ class DevShareConsole {
 
   /* ---------------------------------------------------------- receives */
 
-  async startReceive({ link, gateway, port, hostname, confirmPublic, lan, https, cert, key }) {
+  async startReceive({
+    link, gateway, port, hostname, confirmPublic, installMkcert, lan, https, cert, key
+  }) {
     const { gatewayUrl, shareKey } = parseShareInput(link, gateway || this.defaultGateway);
 
     let host = null;
@@ -176,7 +178,9 @@ class DevShareConsole {
       ? await resolveCertificate({
         hostname: host || 'localhost',
         certPath: cert,
-        keyPath: key
+        keyPath: key,
+        // true / false once the user has answered; unset asks the question.
+        installMkcert: typeof installMkcert === 'boolean' ? installMkcert : undefined
       })
       : null;
 
@@ -484,7 +488,9 @@ const createConsoleServer = (options = {}) => {
     } catch (error) {
       json(res, error.needsConfirmation ? 409 : 400, {
         error: error.message,
-        needsConfirmation: Boolean(error.needsConfirmation)
+        needsConfirmation: Boolean(error.needsConfirmation),
+        // Which question this is, so the page can send back the right answer.
+        confirm: error.needsConfirmation ? (error.confirm || 'public') : undefined
       });
     }
   });

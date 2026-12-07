@@ -24,6 +24,7 @@ async function api(path, options = {}) {
   if (!response.ok) {
     const error = new Error(data.error || `Request failed (${response.status})`);
     error.needsConfirmation = Boolean(data.needsConfirmation);
+    error.confirm = data.confirm;
     throw error;
   }
   return data;
@@ -321,7 +322,17 @@ $('share-form').addEventListener('submit', async (event) => {
   }
 });
 
-async function submitReceive(confirmPublic) {
+/**
+ * Starting a receiver can need the user's say-so on two separate things:
+ * overriding a public domain, and installing mkcert for HTTPS. Each answer is
+ * kept so a second question does not undo the first.
+ */
+const CONFIRM_BUTTONS = {
+  public: { yes: 'Override it anyway', no: 'Cancel' },
+  mkcert: { yes: 'Install mkcert', no: 'Use a self-signed certificate' }
+};
+
+async function submitReceive(answers = {}) {
   const button = $('receive-start');
   button.disabled = true;
   setError($('receive-error'), '');
@@ -331,18 +342,26 @@ async function submitReceive(confirmPublic) {
     port: $('receive-port').value.trim() || undefined,
     hostname: $('receive-host').value.trim() || undefined,
     https: $('receive-https').checked,
-    confirmPublic
+    confirmPublic: Boolean(answers.public),
+    installMkcert: typeof answers.mkcert === 'boolean' ? answers.mkcert : undefined
   };
 
   try {
     await api('/api/receives', { method: 'POST', body: JSON.stringify(body) });
     show($('confirm-public'), false);
+    state.pendingReceive = null;
     await refresh();
   } catch (error) {
     if (error.needsConfirmation) {
-      $('confirm-text').textContent = `${error.message} Continue?`;
+      const kind = error.confirm || 'public';
+      const labels = CONFIRM_BUTTONS[kind] || CONFIRM_BUTTONS.public;
+      $('confirm-text').textContent = kind === 'public'
+        ? `${error.message} Continue?`
+        : error.message;
+      $('confirm-yes').textContent = labels.yes;
+      $('confirm-no').textContent = labels.no;
+      state.pendingReceive = { answers, kind };
       show($('confirm-public'), true);
-      state.pendingReceive = body;
     } else {
       setError($('receive-error'), error.message);
     }
@@ -354,14 +373,24 @@ async function submitReceive(confirmPublic) {
 $('receive-form').addEventListener('submit', (event) => {
   event.preventDefault();
   show($('confirm-public'), false);
-  submitReceive(false);
+  submitReceive({});
 });
 
-$('confirm-yes').addEventListener('click', () => submitReceive(true));
+$('confirm-yes').addEventListener('click', () => {
+  const pending = state.pendingReceive;
+  if (!pending) return;
+  show($('confirm-public'), false);
+  submitReceive({ ...pending.answers, [pending.kind]: true });
+});
 
 $('confirm-no').addEventListener('click', () => {
+  const pending = state.pendingReceive;
   show($('confirm-public'), false);
   state.pendingReceive = null;
+  // Declining mkcert still receives, just with a self-signed certificate.
+  if (pending && pending.kind === 'mkcert') {
+    submitReceive({ ...pending.answers, mkcert: false });
+  }
 });
 
 // A hostname implies serving on port 80 unless the user says otherwise.
