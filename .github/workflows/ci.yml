@@ -91,6 +91,10 @@ jobs:
             "package/node_modules/@devshare/agent/src/tls.js" \
             "package/node_modules/@devshare/console/src/server.js" \
             "package/node_modules/@devshare/console/public/index.html" \
+            "package/node_modules/@devshare/console/public/app.js" \
+            "package/node_modules/@devshare/console/public/locales/en/translation.json" \
+            "package/node_modules/@devshare/agent/src/mkcert.js" \
+            "package/node_modules/@devshare/agent/src/exit-guard.js" \
             "package/node_modules/@devshare/protocol/index.js"
           do
             grep -qx "$required" files.txt || {

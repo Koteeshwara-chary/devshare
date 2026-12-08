@@ -81,8 +81,34 @@ const PUBLIC_DIR = path.join(
   'public'
 );
 
-/** Assets the console's page asks for at the root. */
-const ROOT_ASSETS = new Set(['/app.css', '/app.js']);
+/**
+ * Is this a file of the console's built page (app.js, app.css, the bundled
+ * locales/...)? Checked against what the build actually produced, so adding
+ * a file to the page needs no change here. Directories and anything outside
+ * PUBLIC_DIR are not.
+ */
+const isPageFile = (pathname) => {
+  let relative;
+  try {
+    relative = decodeURIComponent(pathname).replace(/^\/+/, '');
+  } catch {
+    return false;
+  }
+  if (!relative) return false;
+  const filePath = path.join(PUBLIC_DIR, path.normalize(relative));
+  if (!filePath.startsWith(PUBLIC_DIR + path.sep)) return false;
+  try {
+    return fs.statSync(filePath).isFile();
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * Where the page loads its editable text from. Unset: the page's built-in
+ * default (a public GitHub repo). "none": bundled text only.
+ */
+const LOCALES_URL = process.env.DEVSHARE_LOCALES_URL || null;
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -170,7 +196,7 @@ const handleApi = async (req, res, url) => {
   // this path is not an API route at all, so the fetch fails - which is the
   // answer. Nothing here is secret.
   if (req.method === 'GET' && url.pathname === `${UI_PREFIX}/api/hello`) {
-    json(res, 200, { gateway: true, origin });
+    json(res, 200, { gateway: true, origin, localesUrl: LOCALES_URL });
     return true;
   }
 
@@ -332,7 +358,7 @@ const server = http.createServer(async (req, res) => {
   }
 
   // 6. No share cookie: the console's page, served by us.
-  if (url.pathname === '/' || ROOT_ASSETS.has(url.pathname)) {
+  if (url.pathname === '/' || isPageFile(url.pathname)) {
     serveStatic(res, url.pathname === '/' ? 'index.html' : url.pathname.slice(1));
     return;
   }

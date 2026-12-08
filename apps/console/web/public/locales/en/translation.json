@@ -1,0 +1,98 @@
+{
+  "app": {
+    "title": "DevShare Console",
+    "tagline": "Running on your machine, so it can reach localhost, open ports and edit your hosts file.",
+    "loading": "Loading…"
+  },
+  "common": {
+    "copy": "Copy",
+    "copied": "Copied",
+    "selectToCopy": "Select + copy",
+    "stop": "Stop",
+    "optional": "optional",
+    "noTraffic": "No traffic yet."
+  },
+  "badge": {
+    "share": "Share",
+    "receive": "Receive",
+    "system": "System"
+  },
+  "duration": {
+    "seconds": "{{count}}s",
+    "minutes": "{{count}}m",
+    "hours": "{{count}}h"
+  },
+  "auth": {
+    "notAuthorised": "This browser has not been authorised yet. Open the link printed by `npm run console` once — it carries a token and is remembered here.",
+    "lost": "Lost the connection to your DevShare console. Start it again, then reload this page."
+  },
+  "welcome": {
+    "receiveTitle": "Someone shared a server with you",
+    "keyLabel": "Share key",
+    "keyPlaceholder": "Paste the key you were given",
+    "open": "Open it",
+    "linkHint": "Given a full link instead? Just open it — nothing to install.",
+    "keyUnknown": "That key was not recognised.",
+    "keyOffline": "That key is valid, but the developer’s machine is not connected right now. Ask them to start it, then try again.",
+    "shareTitle": "You want to share your own server",
+    "shareIntro": "This page runs on a server, so it cannot reach the <code>localhost</code> on your computer. One program on your machine can. Run it once:",
+    "shareOutro": "It prints a link. Open that link and <strong>this page</strong> becomes your live control panel — pick a port, press a button, get a URL to send. Nothing else to install or configure.",
+    "clone": "Working from a clone of the repo?"
+  },
+  "share": {
+    "title": "Share a local server",
+    "targetLabel": "Port or URL",
+    "detected": "Detected:",
+    "through": "Sharing through <code>{{gateway}}</code>",
+    "start": "Start sharing",
+    "empty": "Nothing being shared right now.",
+    "link": "Share link",
+    "lan": "Same Wi-Fi link",
+    "status": {
+      "connecting": "Connecting to the gateway…",
+      "online": "Online — the link works",
+      "offline": "Agent offline — link stays valid",
+      "reconnecting": "Reconnecting…",
+      "failed": "Failed",
+      "stopped": "Stopped"
+    }
+  },
+  "receive": {
+    "title": "Open someone's shared server",
+    "linkLabel": "Share link or key",
+    "linkPlaceholder": "https://gateway/s/KEY",
+    "portLabel": "Serve locally on port",
+    "hostLabel": "Custom hostname",
+    "hostPlaceholder": "myapp.local",
+    "hostHint": "Adds a hosts-file entry pointing this name at 127.0.0.1, and removes it when you stop. Leave blank to just use <code>localhost</code>.",
+    "adminWritable": "Hosts file is writable — no permission prompt needed.",
+    "adminWindows": "A Windows permission prompt will appear — approve it to map the hostname.",
+    "adminPassword": "You will be asked for your password to edit the hosts file.",
+    "https": "Serve over HTTPS",
+    "httpsHint": "Needed for service workers, WebCrypto, camera/mic and <code>Secure</code> cookies. DevShare offers to install mkcert the first time, so the browser shows no warning.",
+    "start": "Start receiving",
+    "empty": "Not receiving anything right now.",
+    "open": "Open {{url}}",
+    "clearedStale": "Cleared stale mapping: {{hosts}}",
+    "continue": "{{message}} Continue?",
+    "confirm": {
+      "publicYes": "Override it anyway",
+      "publicNo": "Cancel",
+      "mkcertYes": "Install mkcert",
+      "mkcertNo": "Use a self-signed certificate"
+    }
+  },
+  "hosts": {
+    "title": "Hosts entries",
+    "empty": "No DevShare entries in your hosts file.",
+    "pid": "pid {{pid}}",
+    "untagged": "untagged",
+    "clean": "Remove all DevShare entries"
+  },
+  "meta": {
+    "requests": "Requests",
+    "gateway": "Gateway",
+    "uptime": "Uptime",
+    "hostname": "Hostname"
+  }
+}

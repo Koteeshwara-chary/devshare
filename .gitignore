@@ -34,4 +34,7 @@ temp/
 
 # Secrets
 *.pem
-*.keydist/
+*.key
+
+# Built by `npm run build:web` (runs on npm install/ci) from apps/console/web
+apps/console/public/

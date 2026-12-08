@@ -1,11 +1,9 @@
 'use strict';
 
 /**
- * The console page has three mutually exclusive screens: the first-visit
- * welcome, the "not authorised" notice, and the console itself. Showing two
- * at once produced a live-looking console whose buttons could only answer
- * 401, so this guards the invariant at the source level - there is no DOM
- * here to assert against.
+ * The console's page is a React app (apps/console/web) built into
+ * apps/console/public. There is no DOM here, so these check the source and
+ * the build output for the mistakes that have actually happened.
  */
 
 const assert = require('assert');
@@ -13,104 +11,116 @@ const fs = require('fs');
 const path = require('path');
 const test = require('node:test');
 
-const PAGE = path.join(__dirname, '..', 'apps', 'console', 'public');
-const js = fs.readFileSync(path.join(PAGE, 'app.js'), 'utf8');
-const html = fs.readFileSync(path.join(PAGE, 'index.html'), 'utf8');
+const WEB = path.join(__dirname, '..', 'apps', 'console', 'web');
+const BUILT = path.join(__dirname, '..', 'apps', 'console', 'public');
+const LOCALE = path.join(WEB, 'public', 'locales', 'en', 'translation.json');
 
-const SCREENS = ['welcome', 'auth-error', 'app'];
+const sources = () => {
+  const out = [];
+  const walk = (dir) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) walk(full);
+      else if (/\.(jsx?|mjs)$/.test(entry.name)) out.push(full);
+    }
+  };
+  walk(path.join(WEB, 'src'));
+  return out.map((file) => ({ file, text: fs.readFileSync(file, 'utf8') }));
+};
 
-test('every screen starts hidden', () => {
-  for (const id of SCREENS) {
-    const tag = new RegExp(`id="${id}"[^>]*>`).exec(html);
-    assert.ok(tag, `#${id} must exist in the page`);
-    assert.match(tag[0], /\bhidden\b/, `#${id} must start hidden`);
+const english = JSON.parse(fs.readFileSync(LOCALE, 'utf8'));
+
+const lookup = (key) => key.split('.').reduce(
+  (node, part) => (node && typeof node === 'object' ? node[part] : undefined),
+  english
+);
+
+/** Every text key the code asks for, literal or built from a known set. */
+const usedKeys = () => {
+  const keys = new Set();
+  for (const { text } of sources()) {
+    for (const match of text.matchAll(/\bt\(\s*'([a-zA-Z][\w.]*)'/g)) keys.add(match[1]);
+    for (const match of text.matchAll(/i18nKey="([\w.]+)"/g)) keys.add(match[1]);
+    for (const match of text.matchAll(/messageKey:\s*'([\w.]+)'/g)) keys.add(match[1]);
+    for (const match of text.matchAll(/(?:yes|no):\s*'([\w.]+)'/g)) keys.add(match[1]);
   }
-});
-
-test('the screens are only ever toggled through showOnly', () => {
-  // Anything else can leave two of them on screen at the same time.
-  for (const id of SCREENS) {
-    const needle = `show($('${id}')`;
-    const count = js.split(needle).length - 1;
-    assert.strictEqual(
-      count, 0,
-      `#${id} is toggled directly ${count} time(s); use showOnly()`
-    );
+  // Keys built at runtime from a fixed set of values.
+  for (const state of ['copy', 'copied', 'selectToCopy']) keys.add(`common.${state}`);
+  for (const status of ['connecting', 'online', 'offline', 'reconnecting', 'failed', 'stopped']) {
+    keys.add(`share.status.${status}`);
   }
-  assert.match(js, /function showOnly\(/);
+  return [...keys];
+};
+
+test('every text key the page uses exists in the English file', () => {
+  // A missing key renders as the raw key - "share.title" - on the page.
+  const missing = usedKeys().filter((key) => typeof lookup(key) !== 'string');
+  assert.deepStrictEqual(missing, [], `missing from ${path.relative(process.cwd(), LOCALE)}`);
 });
 
-test('showOnly covers exactly the three screens', () => {
-  const body = /function showOnly\(id\) \{[\s\S]*?\n\}/.exec(js);
-  assert.ok(body, 'showOnly must be a plain declaration');
-  for (const id of SCREENS) {
-    assert.ok(body[0].includes(`'${id}'`), `showOnly must handle #${id}`);
+test('the key scan actually finds keys', () => {
+  // Guards the test above against a regex that silently matches nothing.
+  assert.ok(usedKeys().length > 50, `only found ${usedKeys().length} keys`);
+});
+
+test('rich-text keys only use the tags the components provide', () => {
+  // <Trans> maps named tags to components; an unknown tag renders as text.
+  const allowed = new Set(['code', 'strong']);
+  const walk = (node, prefix) => Object.entries(node).forEach(([key, value]) => {
+    if (typeof value === 'object') { walk(value, `${prefix}${key}.`); return; }
+    for (const tag of value.matchAll(/<\/?([a-zA-Z0-9]+)>/g)) {
+      assert.ok(allowed.has(tag[1]), `${prefix}${key} uses <${tag[1]}>`);
+    }
+  });
+  walk(english, '');
+});
+
+test('one screen at a time, chosen by a single value', () => {
+  const app = fs.readFileSync(path.join(WEB, 'src', 'App.jsx'), 'utf8');
+  for (const name of ['loading', 'auth', 'welcome', 'app']) {
+    assert.match(app, new RegExp(`screen\\.name === '${name}'`), `no branch for ${name}`);
   }
+  // The old page toggled `hidden`, which a CSS rule silently overrode.
+  assert.doesNotMatch(app, /\bhidden\b/);
 });
 
-test('polling gives up the console screen instead of swallowing failures', () => {
-  // The old `refresh().catch(() => {})` left a dead UI on screen after the
-  // console stopped, the session expired, or the gateway redeployed.
-  assert.doesNotMatch(js, /refresh\(\)\.catch\(\(\) => \{\}\)/);
-  assert.match(js, /function startPolling\(/);
-  assert.match(js, /POLL_MISSES_ALLOWED/);
-});
-
-test('a blip does not throw the user out', () => {
-  const allowed = /const POLL_MISSES_ALLOWED = (\d+)/.exec(js);
-  assert.ok(allowed, 'the miss budget must be named, not inline');
+test('polling gives the screen back when the console goes away', () => {
+  const app = fs.readFileSync(path.join(WEB, 'src', 'App.jsx'), 'utf8');
+  const allowed = /export const POLL_MISSES_ALLOWED = (\d+)/.exec(app);
+  assert.ok(allowed, 'the miss budget must be named');
   assert.ok(Number(allowed[1]) >= 2, 'one failed poll must not be enough');
+  assert.match(app, /misses < POLL_MISSES_ALLOWED/);
+  assert.doesNotMatch(app, /refresh\(\)\.catch\(\(\) => \{\}\)/, 'failures must not be swallowed');
 });
 
-/**
- * `hidden` is only a UA-stylesheet rule, so any author rule that sets
- * `display` beats it. `.grid { display: grid }` did exactly that, and every
- * screen stayed visible however the script toggled the attribute - the
- * welcome page and the live console were on screen together.
- */
-test('the hidden attribute actually hides, in every stylesheet', () => {
-  const dirs = [
-    path.join(__dirname, '..', 'apps', 'console', 'public'),
-    path.join(__dirname, '..', 'apps', 'gateway', 'public')
-  ].filter((dir) => fs.existsSync(path.join(dir, 'index.html')));
-
-  assert.ok(dirs.length > 0, 'there should be a page to check');
-
-  for (const dir of dirs) {
-    const markup = fs.readFileSync(path.join(dir, 'index.html'), 'utf8');
-    if (!/\shidden\s*>/.test(markup)) continue; // nothing relies on it
-
-    const css = fs.readFileSync(path.join(dir, 'app.css'), 'utf8');
-    const rule = /\[hidden\][^{]*\{[^}]*display\s*:\s*none\s*!important/.exec(css);
-    assert.ok(
-      rule,
-      `${path.basename(dir)}/app.css must force [hidden] to display:none, ` +
-      'or any class that sets display will override it'
-    );
-  }
-});
-
-test('the guard comes before the rules it has to beat', () => {
-  // Same specificity means source order decides, so !important is doing the
-  // work - but keep it early anyway, where a reader will find it.
-  for (const dir of ['console', 'gateway']) {
-    const file = path.join(__dirname, '..', 'apps', dir, 'public', 'app.css');
+test('the hidden attribute still hides, in every stylesheet', () => {
+  for (const file of [
+    path.join(WEB, 'src', 'app.css'),
+    path.join(__dirname, '..', 'apps', 'gateway', 'public', 'app.css')
+  ]) {
     if (!fs.existsSync(file)) continue;
     const css = fs.readFileSync(file, 'utf8');
-    const guard = css.indexOf('[hidden]');
-    const grid = css.indexOf('.grid {');
-    if (grid === -1) continue;
-    assert.ok(guard !== -1 && guard < grid, `${dir}/app.css: guard must precede .grid`);
+    assert.match(
+      css,
+      /\[hidden\][^{]*\{[^}]*display\s*:\s*none\s*!important/,
+      `${path.relative(process.cwd(), file)} must force [hidden] to display:none`
+    );
   }
 });
 
-test('every copy button in the page has a handler and a real target', () => {
-  // The welcome page's buttons shipped with data-copy but nothing listening.
-  const targets = [...html.matchAll(/data-copy="([^"]+)"/g)].map((m) => m[1]);
-  if (targets.length === 0) return;
-
-  assert.ok(js.includes('dataset.copy'), 'app.js must handle data-copy buttons');
-  for (const id of targets) {
-    assert.ok(html.includes(`id="${id}"`), `data-copy="${id}" points at nothing`);
+test('the build produced what both servers serve', () => {
+  // `npm ci` runs `prepare`, which builds this. A missing file here means the
+  // gateway and console would serve an empty page.
+  for (const file of ['index.html', 'app.js', 'app.css', 'locales/en/translation.json']) {
+    assert.ok(fs.existsSync(path.join(BUILT, file)), `${file} was not built - run npm run build:web`);
   }
+  const html = fs.readFileSync(path.join(BUILT, 'index.html'), 'utf8');
+  assert.match(html, /<title>DevShare Console<\/title>/);
+  assert.match(html, /src="\/app\.js"/);
+  assert.match(html, /href="\/app\.css"/);
+});
+
+test('the built text matches the source text', () => {
+  const built = fs.readFileSync(path.join(BUILT, 'locales', 'en', 'translation.json'), 'utf8');
+  assert.deepStrictEqual(JSON.parse(built), english, 'rebuild: npm run build:web');
 });
