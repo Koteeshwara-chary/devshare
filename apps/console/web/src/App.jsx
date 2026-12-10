@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api, TOKEN } from './api';
+import Footer from './components/Footer';
 import Welcome from './components/Welcome';
 import ShareCard from './components/ShareCard';
 import ReceiveCard from './components/ReceiveCard';
@@ -106,6 +107,8 @@ export default function App({ gateway }) {
           <HostsCard data={data} refresh={refresh} />
         </main>
       )}
+
+      <Footer />
     </>
   );
 }

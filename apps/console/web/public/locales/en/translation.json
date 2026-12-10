@@ -2,7 +2,8 @@
   "app": {
     "title": "DevShare Console",
     "tagline": "Running on your machine, so it can reach localhost, open ports and edit your hosts file.",
-    "loading": "Loading…"
+    "loading": "Loading…",
+    "contribute": "Interested to contribute? Please share your GitHub username to <mail>{{email}}</mail>"
   },
   "common": {
     "copy": "Copy",
