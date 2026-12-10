@@ -165,7 +165,23 @@ const lanUrls = () => {
   return urls;
 };
 
-const serveStatic = (res, relativePath) => {
+/**
+ * The build writes .br and .gz copies beside each file (vite.config.mjs).
+ * Send the smallest one this browser accepts; fall back to the plain file.
+ */
+const PRECOMPRESSED = [['br', '.br'], ['gzip', '.gz']];
+
+const pickEncoding = (req, filePath) => {
+  const accepts = String(req.headers['accept-encoding'] || '');
+  for (const [encoding, suffix] of PRECOMPRESSED) {
+    if (new RegExp(`\\b${encoding}\\b`).test(accepts) && fs.existsSync(filePath + suffix)) {
+      return { file: filePath + suffix, encoding };
+    }
+  }
+  return { file: filePath, encoding: null };
+};
+
+const serveStatic = (req, res, relativePath) => {
   const safe = path.normalize(relativePath).replace(/^(\.\.[/\\])+/, '');
   const filePath = path.join(PUBLIC_DIR, safe);
 
@@ -175,15 +191,19 @@ const serveStatic = (res, relativePath) => {
     return;
   }
 
-  fs.readFile(filePath, (error, data) => {
+  const { file, encoding } = pickEncoding(req, filePath);
+  fs.readFile(file, (error, data) => {
     if (error) {
       res.writeHead(404);
       res.end('Not found');
       return;
     }
     res.writeHead(200, {
+      // The type of the original, not of its .br / .gz copy.
       'content-type': MIME[path.extname(filePath)] || 'application/octet-stream',
-      'cache-control': 'no-cache'
+      'cache-control': 'no-cache',
+      vary: 'accept-encoding',
+      ...(encoding && { 'content-encoding': encoding })
     });
     res.end(data);
   });
@@ -300,7 +320,7 @@ const server = http.createServer(async (req, res) => {
   // 2. DevShare's own UI and API. Never proxied, so the sharer keeps access
   //    to the dashboard even while holding a receiver cookie.
   if (url.pathname === UI_PREFIX || url.pathname === `${UI_PREFIX}/`) {
-    serveStatic(res, 'index.html');
+    serveStatic(req, res, 'index.html');
     return;
   }
 
@@ -311,7 +331,7 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (url.pathname.startsWith(`${UI_PREFIX}/`)) {
-    serveStatic(res, url.pathname.slice(UI_PREFIX.length + 1));
+    serveStatic(req, res, url.pathname.slice(UI_PREFIX.length + 1));
     return;
   }
 
@@ -359,7 +379,7 @@ const server = http.createServer(async (req, res) => {
 
   // 6. No share cookie: the console's page, served by us.
   if (url.pathname === '/' || isPageFile(url.pathname)) {
-    serveStatic(res, url.pathname === '/' ? 'index.html' : url.pathname.slice(1));
+    serveStatic(req, res, url.pathname === '/' ? 'index.html' : url.pathname.slice(1));
     return;
   }
 

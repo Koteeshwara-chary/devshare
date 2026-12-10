@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import Alert from '@mui/material/Alert';
+import Typography from '@mui/material/Typography';
 import { api, TOKEN } from './api';
 import Footer from './components/Footer';
+import { CardGrid, Hint, Masthead, Wrap } from './components/ui';
 import Welcome from './components/Welcome';
 import ShareCard from './components/ShareCard';
 import ReceiveCard from './components/ReceiveCard';
@@ -83,29 +86,29 @@ export default function App({ gateway }) {
 
   return (
     <>
-      <header className="masthead">
-        <div className="wrap">
-          <h1>{t('app.title')}</h1>
-          <p>{t('app.tagline')}</p>
-        </div>
-      </header>
+      <Masthead>
+        <Wrap>
+          <Typography variant="h1">{t('app.title')}</Typography>
+          <Typography color="text.secondary" sx={{ mt: '0.35rem' }}>{t('app.tagline')}</Typography>
+        </Wrap>
+      </Masthead>
 
-      {screen.name === 'loading' && <p className="wrap hint">{t('app.loading')}</p>}
+      {screen.name === 'loading' && <Wrap><Hint>{t('app.loading')}</Hint></Wrap>}
 
       {screen.name === 'auth' && (
-        <div className="wrap">
-          <div className="alert error">{screen.message ?? t(screen.messageKey)}</div>
-        </div>
+        <Wrap>
+          <Alert severity="error">{screen.message ?? t(screen.messageKey)}</Alert>
+        </Wrap>
       )}
 
       {screen.name === 'welcome' && <Welcome />}
 
       {screen.name === 'app' && data && (
-        <main className="wrap grid">
+        <CardGrid>
           <ShareCard data={data} ports={ports} refresh={refresh} />
           <ReceiveCard data={data} refresh={refresh} />
           <HostsCard data={data} refresh={refresh} />
-        </main>
+        </CardGrid>
       )}
 
       <Footer />

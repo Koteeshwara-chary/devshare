@@ -1,5 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import Accordion from '@mui/material/Accordion';
+import AccordionDetails from '@mui/material/AccordionDetails';
+import AccordionSummary from '@mui/material/AccordionSummary';
+import Box from '@mui/material/Box';
+import Button from '@mui/material/Button';
+import Stack from '@mui/material/Stack';
+import { styled } from '@mui/material/styles';
+import { CodeBlock, LogLine, LogLines, MetaLabel, MetaList, MetaValue } from './ui';
 
 /**
  * A code box plus a Copy button. The Clipboard API needs a secure context,
@@ -31,36 +39,38 @@ export function CopyRow({ text }) {
   };
 
   return (
-    <div className="copyable">
-      <code ref={codeRef}>{text}</code>
-      <button className="copy" type="button" onClick={copy}>{t(`common.${state}`)}</button>
-    </div>
+    <Stack direction="row" spacing={0.75} sx={{ alignItems: 'stretch' }}>
+      <CodeBlock ref={codeRef}>{text}</CodeBlock>
+      <Button variant="outlined" color="inherit" size="small" onClick={copy} sx={{ flex: 'none' }}>
+        {t(`common.${state}`)}
+      </Button>
+    </Stack>
   );
 }
 
 export function MetaRow({ pairs }) {
   return (
-    <dl className="meta">
+    <MetaList>
       {pairs.map(([label, value]) => (
-        <div key={label}>
-          <dt>{label}</dt>
-          <dd>{String(value)}</dd>
-        </div>
+        <Box key={label}>
+          <MetaLabel>{label}</MetaLabel>
+          <MetaValue>{String(value)}</MetaValue>
+        </Box>
       ))}
-    </dl>
+    </MetaList>
   );
 }
 
 export function LogBox({ entries }) {
   const { t } = useTranslation();
   return (
-    <div className="log">
+    <LogLines>
       {!entries || entries.length === 0
-        ? <div>{t('common.noTraffic')}</div>
+        ? <LogLine>{t('common.noTraffic')}</LogLine>
         // Log lines are not unique, so position is the only stable key.
         // eslint-disable-next-line react/no-array-index-key
-        : entries.map((entry, index) => <div key={index}>{entry.text}</div>)}
-    </div>
+        : entries.map((entry, index) => <LogLine key={index}>{entry.text}</LogLine>)}
+    </LogLines>
   );
 }
 
@@ -75,6 +85,19 @@ export function useUptime() {
   };
 }
 
+/** A small outlined button that turns red on hover: Stop, Remove... */
+export const GhostButton = styled((props) => (
+  <Button variant="outlined" color="inherit" size="small" {...props} />
+))(({ theme }) => {
+  const palette = (theme.vars || theme).palette;
+  return {
+    color: palette.text.secondary,
+    borderColor: palette.divider,
+    fontWeight: 400,
+    '&:hover': { color: palette.error.main, borderColor: palette.error.main }
+  };
+});
+
 /** A Stop button that disables itself while its request is in flight. */
 export function StopButton({ onStop }) {
   const { t } = useTranslation();
@@ -85,8 +108,42 @@ export function StopButton({ onStop }) {
     if (!ok) setBusy(false); // on success the entry disappears anyway
   };
   return (
-    <button className="ghost" type="button" disabled={busy} onClick={click}>
+    <GhostButton disabled={busy} onClick={click} sx={{ ml: 'auto' }}>
       {t('common.stop')}
-    </button>
+    </GhostButton>
+  );
+}
+
+/**
+ * A collapsed section with a one-line summary, for things most people never
+ * need. `divided` draws a rule above it, to set it apart from the card.
+ */
+export function Expandable({ summary, divided = false, children }) {
+  return (
+    <Accordion
+      disableGutters
+      elevation={0}
+      square
+      sx={(theme) => ({
+        mt: divided ? 2 : 1,
+        bgcolor: 'transparent',
+        '&::before': { display: 'none' },
+        ...(divided && { borderTop: `1px solid ${(theme.vars || theme).palette.divider}`, pt: 1 })
+      })}
+    >
+      <AccordionSummary
+        sx={{
+          minHeight: 0,
+          px: 0,
+          fontSize: '0.85rem',
+          fontWeight: divided ? 600 : 400,
+          color: divided ? 'text.primary' : 'text.secondary',
+          '& .MuiAccordionSummary-content': { my: 0.5 }
+        }}
+      >
+        {summary}
+      </AccordionSummary>
+      <AccordionDetails sx={{ px: 0, pt: 0.5, pb: 0 }}>{children}</AccordionDetails>
+    </Accordion>
   );
 }

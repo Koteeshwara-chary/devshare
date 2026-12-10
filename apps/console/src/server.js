@@ -359,16 +359,36 @@ const hostAllowed = (req) => {
   return ['127.0.0.1', 'localhost', '[::1]', '::1'].includes(host);
 };
 
-const serveStatic = (res, relativePath, extraHeaders = {}) => {
+/**
+ * The build writes .br and .gz copies beside each file (web/vite.config.mjs).
+ * Send the smallest one this browser accepts; fall back to the plain file.
+ */
+const PRECOMPRESSED = [['br', '.br'], ['gzip', '.gz']];
+
+const pickEncoding = (req, filePath) => {
+  const accepts = String(req.headers['accept-encoding'] || '');
+  for (const [encoding, suffix] of PRECOMPRESSED) {
+    if (new RegExp(`\\b${encoding}\\b`).test(accepts) && fs.existsSync(filePath + suffix)) {
+      return { file: filePath + suffix, encoding };
+    }
+  }
+  return { file: filePath, encoding: null };
+};
+
+const serveStatic = (req, res, relativePath, extraHeaders = {}) => {
   const safe = path.normalize(relativePath).replace(/^(\.\.[/\\])+/, '');
   const filePath = path.join(PUBLIC_DIR, safe);
   if (!filePath.startsWith(PUBLIC_DIR)) { res.writeHead(403); res.end('Forbidden'); return; }
 
-  fs.readFile(filePath, (error, data) => {
+  const { file, encoding } = pickEncoding(req, filePath);
+  fs.readFile(file, (error, data) => {
     if (error) { res.writeHead(404); res.end('Not found'); return; }
     res.writeHead(200, {
+      // The type of the original, not of its .br / .gz copy.
       'content-type': MIME[path.extname(filePath)] || 'application/octet-stream',
       'cache-control': 'no-cache',
+      vary: 'accept-encoding',
+      ...(encoding && { 'content-encoding': encoding }),
       ...extraHeaders
     });
     res.end(data);
@@ -429,7 +449,7 @@ const createConsoleServer = (options = {}) => {
           `${COOKIE_NAME}=${encodeURIComponent(console_.token)}; ` +
           'Path=/; HttpOnly; SameSite=Strict; Max-Age=86400';
       }
-      serveStatic(res, url.pathname === '/' ? 'index.html' : url.pathname.slice(1), headers);
+      serveStatic(req, res, url.pathname === '/' ? 'index.html' : url.pathname.slice(1), headers);
       return;
     }
 

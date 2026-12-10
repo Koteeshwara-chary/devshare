@@ -1,6 +1,9 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+import CssBaseline from '@mui/material/CssBaseline';
+import { ThemeProvider } from '@mui/material/styles';
 import './app.css';
+import theme from './theme';
 import { initI18n, DEFAULT_REMOTE } from './i18n';
 import { gatewayInfo } from './api';
 import App from './App';
@@ -13,7 +16,10 @@ import App from './App';
 
   createRoot(document.getElementById('root')).render(
     <StrictMode>
-      <App gateway={gateway} />
+      <ThemeProvider theme={theme}>
+        <CssBaseline />
+        <App gateway={gateway} />
+      </ThemeProvider>
     </StrictMode>
   );
 })();

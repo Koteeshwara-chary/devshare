@@ -1,28 +1,41 @@
 import { useEffect, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
+import Alert from '@mui/material/Alert';
+import Box from '@mui/material/Box';
+import Button from '@mui/material/Button';
+import Checkbox from '@mui/material/Checkbox';
+import FormControlLabel from '@mui/material/FormControlLabel';
+import Link from '@mui/material/Link';
+import Stack from '@mui/material/Stack';
+import TextField from '@mui/material/TextField';
+import Typography from '@mui/material/Typography';
 import { api } from '../api';
-import { LogBox, MetaRow, StopButton, useUptime } from './common';
+import { GhostButton, LogBox, MetaRow, StopButton, useUptime } from './common';
+import {
+  Empty, Entry, EntryHead, EntryList, EntryTitle, Hint, InlineCode, Panel, PanelHead,
+  RoleBadge, StatusDot
+} from './ui';
 
 function ReceiveEntry({ receive, onStop }) {
   const { t } = useTranslation();
   const uptime = useUptime();
 
   return (
-    <div className="entry">
-      <div className="entry-head">
-        <span className={`dot ${receive.status}`} />
-        <span className="entry-title">{receive.localUrl}</span>
+    <Entry>
+      <EntryHead>
+        <StatusDot status={receive.status} />
+        <EntryTitle>{receive.localUrl}</EntryTitle>
         <StopButton onStop={() => onStop(receive.id)} />
-      </div>
+      </EntryHead>
 
-      <a href={receive.localUrl} target="_blank" rel="noopener noreferrer">
+      <Link href={receive.localUrl} target="_blank" rel="noopener noreferrer">
         {t('receive.open', { url: receive.localUrl })}
-      </a>
+      </Link>
 
       {receive.clearedStale && receive.clearedStale.length > 0 && (
-        <p className="hint">{t('receive.clearedStale', { hosts: receive.clearedStale.join(', ') })}</p>
+        <Hint>{t('receive.clearedStale', { hosts: receive.clearedStale.join(', ') })}</Hint>
       )}
-      {receive.error && <div className="alert error">{receive.error}</div>}
+      {receive.error && <Alert severity="error" sx={{ my: 1 }}>{receive.error}</Alert>}
 
       <MetaRow pairs={[
         [t('meta.requests'), receive.requestCount],
@@ -32,7 +45,7 @@ function ReceiveEntry({ receive, onStop }) {
       ]} />
 
       <LogBox entries={receive.log} />
-    </div>
+    </Entry>
   );
 }
 
@@ -117,85 +130,91 @@ export default function ReceiveCard({ data, refresh }) {
   const labels = pending ? (CONFIRM_LABELS[pending.kind] || CONFIRM_LABELS.public) : null;
 
   return (
-    <section className="card">
-      <div className="card-head">
-        <span className="role-badge role-receive">{t('badge.receive')}</span>
-        <h2>{t('receive.title')}</h2>
-      </div>
+    <Panel>
+      <PanelHead>
+        <RoleBadge tone="receive" label={t('badge.receive')} />
+        <Typography variant="h2">{t('receive.title')}</Typography>
+      </PanelHead>
 
-      <form
+      <Stack
+        component="form"
+        spacing={2}
         autoComplete="off"
         onSubmit={(event) => { event.preventDefault(); setPending(null); submit({}); }}
       >
-        <label htmlFor="receive-link">{t('receive.linkLabel')}</label>
-        <input
+        <TextField
           id="receive-link"
           required
-          spellCheck="false"
+          label={t('receive.linkLabel')}
           placeholder={t('receive.linkPlaceholder')}
           value={link}
           onChange={(event) => setLink(event.target.value)}
+          slotProps={{ htmlInput: { spellCheck: false } }}
         />
 
-        <label htmlFor="receive-port">{t('receive.portLabel')}</label>
-        <input
+        <TextField
           id="receive-port"
           type="number"
-          min="1"
-          max="65535"
+          label={t('receive.portLabel')}
           value={port}
           onChange={(event) => { setPortTouched(true); setPort(event.target.value); }}
+          slotProps={{ htmlInput: { min: 1, max: 65535 } }}
         />
 
-        <label htmlFor="receive-host">
-          {t('receive.hostLabel')} <span className="optional">{t('common.optional')}</span>
-        </label>
-        <input
+        <TextField
           id="receive-host"
-          spellCheck="false"
+          label={`${t('receive.hostLabel')} (${t('common.optional')})`}
           placeholder={t('receive.hostPlaceholder')}
           value={host}
           onChange={(event) => setHost(event.target.value)}
+          slotProps={{ htmlInput: { spellCheck: false } }}
+          helperText={(
+            <>
+              <Trans i18nKey="receive.hostHint" components={{ code: <InlineCode /> }} />
+              {host.trim() && <Box component="span" sx={{ display: 'block', mt: 0.5 }}>{adminHint}</Box>}
+            </>
+          )}
         />
-        <p className="hint">
-          <Trans i18nKey="receive.hostHint" components={{ code: <code className="inline" /> }} />
-        </p>
-        {host.trim() && <p className="hint">{adminHint}</p>}
 
-        <label className="check">
-          <input type="checkbox" checked={https} onChange={(event) => setHttps(event.target.checked)} />
-          {t('receive.https')}
-        </label>
-        <p className="hint">
-          <Trans i18nKey="receive.httpsHint" components={{ code: <code className="inline" /> }} />
-        </p>
+        <Box>
+          <FormControlLabel
+            control={<Checkbox size="small" checked={https} onChange={(event) => setHttps(event.target.checked)} />}
+            label={t('receive.https')}
+            slotProps={{ typography: { fontWeight: 600, fontSize: '0.9rem' } }}
+          />
+          <Hint sx={{ mt: 0, mb: 0 }}>
+            <Trans i18nKey="receive.httpsHint" components={{ code: <InlineCode /> }} />
+          </Hint>
+        </Box>
 
-        <button className="primary" type="submit" disabled={busy}>{t('receive.start')}</button>
-      </form>
+        <Button variant="contained" type="submit" fullWidth disabled={busy}>{t('receive.start')}</Button>
+      </Stack>
 
-      {error && <div className="alert error">{error}</div>}
+      {error && <Alert severity="error" sx={{ mt: 2 }}>{error}</Alert>}
 
       {pending && (
-        <div className="alert warn">
-          <p>
+        <Alert severity="warning" sx={{ mt: 2 }}>
+          <Typography variant="body2" sx={{ mb: 1 }}>
             {pending.kind === 'public'
               ? t('receive.continue', { message: pending.message })
               : pending.message}
-          </p>
-          <div className="confirm-actions">
-            <button className="danger" type="button" onClick={() => answer(true)}>{t(labels.yes)}</button>
-            <button className="ghost" type="button" onClick={() => answer(false)}>{t(labels.no)}</button>
-          </div>
-        </div>
+          </Typography>
+          <Stack direction="row" spacing={1}>
+            <Button variant="contained" color="error" size="small" onClick={() => answer(true)}>
+              {t(labels.yes)}
+            </Button>
+            <GhostButton onClick={() => answer(false)}>{t(labels.no)}</GhostButton>
+          </Stack>
+        </Alert>
       )}
 
-      <div className="list">
+      <EntryList>
         {data.receives.length === 0
-          ? <p className="empty">{t('receive.empty')}</p>
+          ? <Empty>{t('receive.empty')}</Empty>
           : data.receives.map((receive) => (
             <ReceiveEntry key={receive.id} receive={receive} onStop={stop} />
           ))}
-      </div>
-    </section>
+      </EntryList>
+    </Panel>
   );
 }
