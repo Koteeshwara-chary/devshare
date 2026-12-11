@@ -4,8 +4,8 @@
 const readline = require('readline');
 
 const {
-  DevShareAgent,
-  DevShareReceiver,
+  createAgent,
+  createReceiver,
   parseShareInput,
   isPortFree,
   createSession,
@@ -185,7 +185,7 @@ const runShare = async (positional, options) => {
     }
   }
 
-  const agent = new DevShareAgent({
+  const agent = createAgent({
     gatewayUrl: gateway.wsUrl,
     sessionId,
     shareKey,
@@ -351,7 +351,7 @@ Pass --yes to install mkcert, or --no-mkcert for a ` +
     }
   }
 
-  const receiver = new DevShareReceiver({
+  const receiver = createReceiver({
     gatewayUrl,
     shareKey,
     port,

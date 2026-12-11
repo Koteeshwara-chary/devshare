@@ -1,6 +1,6 @@
 {
   "name": "@koteeshwara-chary/devshare",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "description": "Share a local development server with a collaborator over the internet",
   "license": "MIT",
   "main": "src/cli.js",
