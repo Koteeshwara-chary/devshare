@@ -33,6 +33,14 @@ function ShareEntry({ share, onStop }) {
       <Typography variant="h3" sx={{ mb: 0.75 }}>{t('share.link')}</Typography>
       <CopyRow text={share.receiverUrl} />
 
+      {share.shareKey && (
+        <>
+          <Typography variant="h3" sx={{ mt: 1.5, mb: 0.75 }}>{t('share.key')}</Typography>
+          <CopyRow text={share.shareKey} />
+          <Hint sx={{ mb: 0 }}>{t('share.keyHint')}</Hint>
+        </>
+      )}
+
       {share.lanUrls && share.lanUrls.length > 0 && (
         <Expandable summary={t('share.lan')}>
           <List dense disablePadding>

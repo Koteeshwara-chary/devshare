@@ -10,6 +10,15 @@ import { CopyRow, Expandable } from './common';
 import { CardGrid, Hint, InlineCode, Panel, PanelHead, RoleBadge } from './ui';
 
 /**
+ * The key from whatever was pasted: a bare key, or a whole share link
+ * (https://gateway/s/KEY), which people paste here just as often.
+ */
+export const keyFrom = (value) => {
+  const match = /\/s\/([^/?#]+)/.exec(value);
+  return match ? decodeURIComponent(match[1]) : value.trim();
+};
+
+/**
  * The first-visit page: served by a gateway with no console attached. That is
  * every new visitor, so it is a starting point, not an error.
  */
@@ -32,7 +41,7 @@ export default function Welcome() {
     setError('');
     try {
       const response = await fetch(
-        `/__devshare/api/resolve?key=${encodeURIComponent(key.trim())}`
+        `/__devshare/api/resolve?key=${encodeURIComponent(keyFrom(key))}`
       );
       let data = {};
       try { data = await response.json(); } catch { /* not json */ }
