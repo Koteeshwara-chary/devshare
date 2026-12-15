@@ -31,6 +31,19 @@ const get = (pathname) => new Promise((resolve, reject) => {
   req.end();
 });
 
+const getRaw = (pathname, encoding) => new Promise((resolve, reject) => {
+  const req = http.request(
+    { host: '127.0.0.1', port: PORT, path: pathname, headers: { 'accept-encoding': encoding } },
+    (res) => {
+      const chunks = [];
+      res.on('data', (chunk) => chunks.push(chunk));
+      res.on('end', () => resolve({ headers: res.headers, body: Buffer.concat(chunks) }));
+    }
+  );
+  req.on('error', reject);
+  req.end();
+});
+
 test.before(() => new Promise((resolve) => server.listen(PORT, '127.0.0.1', resolve)));
 test.after(() => new Promise((resolve) => server.close(resolve)));
 
@@ -47,6 +60,21 @@ test('the page and everything it loads are served', async () => {
     const res = await get(file);
     assert.strictEqual(res.status, 200, `${file} must be served`);
     assert.match(res.type, type, `${file} has the wrong content type`);
+  }
+});
+
+test('the bundle is sent precompressed when the browser accepts it', async () => {
+  const zlib = require('zlib');
+  const plain = await getRaw('/app.js', 'identity');
+  assert.strictEqual(plain.headers['content-encoding'], undefined);
+
+  for (const [encoding, decode] of [['br', zlib.brotliDecompressSync], ['gzip', zlib.gunzipSync]]) {
+    const res = await getRaw('/app.js', `${encoding}, deflate`);
+    assert.strictEqual(res.headers['content-encoding'], encoding, `${encoding} copy not served`);
+    assert.match(res.headers['content-type'], /javascript/);
+    assert.match(res.headers.vary || '', /accept-encoding/i);
+    assert.ok(res.body.length < plain.body.length, `${encoding} is not smaller`);
+    assert.ok(decode(res.body).equals(plain.body), `${encoding} copy does not match app.js`);
   }
 });
 

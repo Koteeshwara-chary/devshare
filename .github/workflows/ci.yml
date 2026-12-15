@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, master]
   pull_request:
   workflow_dispatch:
 
@@ -116,7 +116,7 @@ jobs:
     name: deploy gateway to Render
     # Only after the whole matrix and the packaging gate are green.
     needs: [test, package]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: github.event_name == 'push' && contains(fromJSON('["refs/heads/main", "refs/heads/master"]'), github.ref)
     runs-on: ubuntu-latest
 
     steps:

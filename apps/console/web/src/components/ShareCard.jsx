@@ -1,33 +1,56 @@
 import { useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
+import Alert from '@mui/material/Alert';
+import Button from '@mui/material/Button';
+import Chip from '@mui/material/Chip';
+import List from '@mui/material/List';
+import ListItem from '@mui/material/ListItem';
+import Stack from '@mui/material/Stack';
+import TextField from '@mui/material/TextField';
+import Typography from '@mui/material/Typography';
 import { api } from '../api';
-import { CopyRow, LogBox, MetaRow, StopButton, useUptime } from './common';
+import { CopyRow, Expandable, LogBox, MetaRow, StopButton, useUptime } from './common';
+import {
+  Empty, Entry, EntryHead, EntryList, EntryTitle, Hint, InlineCode, Panel, PanelHead,
+  RoleBadge, StatusDot
+} from './ui';
 
 function ShareEntry({ share, onStop }) {
   const { t } = useTranslation();
   const uptime = useUptime();
 
   return (
-    <div className="entry">
-      <div className="entry-head">
-        <span className={`dot ${share.status}`} />
-        <span className="entry-title">{share.localUrl}</span>
+    <Entry>
+      <EntryHead>
+        <StatusDot status={share.status} />
+        <EntryTitle>{share.localUrl}</EntryTitle>
         <StopButton onStop={() => onStop(share.id)} />
-      </div>
+      </EntryHead>
 
-      <p className="hint">{t(`share.status.${share.status}`, { defaultValue: share.status })}</p>
-      {share.error && <div className="alert error">{share.error}</div>}
+      <Hint>{t(`share.status.${share.status}`, { defaultValue: share.status })}</Hint>
+      {share.error && <Alert severity="error" sx={{ mb: 2 }}>{share.error}</Alert>}
 
-      <h3>{t('share.link')}</h3>
+      <Typography variant="h3" sx={{ mb: 0.75 }}>{t('share.link')}</Typography>
       <CopyRow text={share.receiverUrl} />
 
+      {share.shareKey && (
+        <>
+          <Typography variant="h3" sx={{ mt: 1.5, mb: 0.75 }}>{t('share.key')}</Typography>
+          <CopyRow text={share.shareKey} />
+          <Hint sx={{ mb: 0 }}>{t('share.keyHint')}</Hint>
+        </>
+      )}
+
       {share.lanUrls && share.lanUrls.length > 0 && (
-        <details>
-          <summary>{t('share.lan')}</summary>
-          <ul className="lan-list">
-            {share.lanUrls.map((url) => <li key={url}><code>{url}</code></li>)}
-          </ul>
-        </details>
+        <Expandable summary={t('share.lan')}>
+          <List dense disablePadding>
+            {share.lanUrls.map((url) => (
+              <ListItem key={url} disableGutters sx={{ py: 0.25 }}>
+                <InlineCode>{url}</InlineCode>
+              </ListItem>
+            ))}
+          </List>
+        </Expandable>
       )}
 
       <MetaRow pairs={[
@@ -37,7 +60,7 @@ function ShareEntry({ share, onStop }) {
       ]} />
 
       <LogBox entries={share.log} />
-    </div>
+    </Entry>
   );
 }
 
@@ -76,51 +99,55 @@ export default function ShareCard({ data, ports, refresh }) {
   };
 
   return (
-    <section className="card">
-      <div className="card-head">
-        <span className="role-badge role-share">{t('badge.share')}</span>
-        <h2>{t('share.title')}</h2>
-      </div>
+    <Panel>
+      <PanelHead>
+        <RoleBadge tone="share" label={t('badge.share')} />
+        <Typography variant="h2">{t('share.title')}</Typography>
+      </PanelHead>
 
-      <form onSubmit={start} autoComplete="off">
-        <label htmlFor="share-target">{t('share.targetLabel')}</label>
-        <input
+      <Stack component="form" spacing={1.5} onSubmit={start} autoComplete="off">
+        <TextField
           id="share-target"
           required
+          label={t('share.targetLabel')}
           placeholder="3000"
           value={target}
           onChange={(event) => setTarget(event.target.value)}
         />
 
         {ports.length > 0 && (
-          <div className="chips">
-            <span className="chips-label">{t('share.detected')}</span>
+          <Stack direction="row" spacing={0.75} useFlexGap sx={{ flexWrap: 'wrap', alignItems: 'center' }}>
+            <Typography variant="caption" color="text.secondary">{t('share.detected')}</Typography>
             {ports.map((port) => (
-              <button key={port} type="button" className="chip" onClick={() => setTarget(String(port))}>
-                {port}
-              </button>
+              <Chip
+                key={port}
+                size="small"
+                variant="outlined"
+                label={port}
+                onClick={() => setTarget(String(port))}
+              />
             ))}
-          </div>
+          </Stack>
         )}
 
-        <p className="hint">
+        <Hint sx={{ m: 0 }}>
           <Trans
             i18nKey="share.through"
             values={{ gateway: data.defaultGateway }}
-            components={{ code: <code className="inline" /> }}
+            components={{ code: <InlineCode /> }}
           />
-        </p>
+        </Hint>
 
-        <button className="primary" type="submit" disabled={busy}>{t('share.start')}</button>
-      </form>
+        <Button variant="contained" type="submit" fullWidth disabled={busy}>{t('share.start')}</Button>
+      </Stack>
 
-      {error && <div className="alert error">{error}</div>}
+      {error && <Alert severity="error" sx={{ mt: 2 }}>{error}</Alert>}
 
-      <div className="list">
+      <EntryList>
         {data.shares.length === 0
-          ? <p className="empty">{t('share.empty')}</p>
+          ? <Empty>{t('share.empty')}</Empty>
           : data.shares.map((share) => <ShareEntry key={share.id} share={share} onStop={stop} />)}
-      </div>
-    </section>
+      </EntryList>
+    </Panel>
   );
 }

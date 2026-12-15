@@ -30,9 +30,9 @@
   "welcome": {
     "receiveTitle": "Someone shared a server with you",
     "keyLabel": "Share key",
-    "keyPlaceholder": "Paste the key you were given",
+    "keyPlaceholder": "Paste the key or link you were given",
     "open": "Open it",
-    "linkHint": "Given a full link instead? Just open it — nothing to install.",
+    "linkHint": "Given a full link instead? Paste it here or just open it — nothing to install.",
     "keyUnknown": "That key was not recognised.",
     "keyOffline": "That key is valid, but the developer’s machine is not connected right now. Ask them to start it, then try again.",
     "shareTitle": "You want to share your own server",
@@ -48,6 +48,8 @@
     "start": "Start sharing",
     "empty": "Nothing being shared right now.",
     "link": "Share link",
+    "key": "Share key",
+    "keyHint": "Or send just the key: they paste it on the gateway's home page under “Share key”.",
     "lan": "Same Wi-Fi link",
     "status": {
       "connecting": "Connecting to the gateway…",

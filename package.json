@@ -24,11 +24,15 @@
     "prepare": "npm run build:web"
   },
   "devDependencies": {
+    "@emotion/react": "^11.14.0",
+    "@emotion/styled": "^11.14.1",
+    "@mui/material": "^9.6.0",
     "@vitejs/plugin-react": "^6.3.1",
     "i18next": "^27.2.11",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-i18next": "^18.0.3",
-    "vite": "^8.4.2"
+    "vite": "^8.4.2",
+    "vite-plugin-compression2": "^2.5.4"
   }
 }

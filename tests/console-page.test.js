@@ -65,7 +65,7 @@ test('the key scan actually finds keys', () => {
 
 test('rich-text keys only use the tags the components provide', () => {
   // <Trans> maps named tags to components; an unknown tag renders as text.
-  const allowed = new Set(['code', 'strong']);
+  const allowed = new Set(['code', 'strong', 'mail']);
   const walk = (node, prefix) => Object.entries(node).forEach(([key, value]) => {
     if (typeof value === 'object') { walk(value, `${prefix}${key}.`); return; }
     for (const tag of value.matchAll(/<\/?([a-zA-Z0-9]+)>/g)) {

@@ -4,7 +4,7 @@
 const { execFile } = require('child_process');
 const { createConsoleServer } = require('./server');
 const {
-  DevShareAgent,
+  createAgent,
   createSession,
   normaliseGateway,
   installExitGuard
@@ -41,7 +41,7 @@ const publishConsole = async (consoleApp, gateway) => {
 
   const session = await createSession(target.httpUrl, localUrl);
 
-  const agent = new DevShareAgent({
+  const agent = createAgent({
     gatewayUrl: target.wsUrl,
     sessionId: session.sessionId,
     shareKey: session.shareKey,

@@ -1,6 +1,22 @@
 import { useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
-import { CopyRow } from './common';
+import Alert from '@mui/material/Alert';
+import Box from '@mui/material/Box';
+import Button from '@mui/material/Button';
+import Stack from '@mui/material/Stack';
+import TextField from '@mui/material/TextField';
+import Typography from '@mui/material/Typography';
+import { CopyRow, Expandable } from './common';
+import { CardGrid, Hint, InlineCode, Panel, PanelHead, RoleBadge } from './ui';
+
+/**
+ * The key from whatever was pasted: a bare key, or a whole share link
+ * (https://gateway/s/KEY), which people paste here just as often.
+ */
+export const keyFrom = (value) => {
+  const match = /\/s\/([^/?#]+)/.exec(value);
+  return match ? decodeURIComponent(match[1]) : value.trim();
+};
 
 /**
  * The first-visit page: served by a gateway with no console attached. That is
@@ -25,7 +41,7 @@ export default function Welcome() {
     setError('');
     try {
       const response = await fetch(
-        `/__devshare/api/resolve?key=${encodeURIComponent(key.trim())}`
+        `/__devshare/api/resolve?key=${encodeURIComponent(keyFrom(key))}`
       );
       let data = {};
       try { data = await response.json(); } catch { /* not json */ }
@@ -41,45 +57,46 @@ export default function Welcome() {
   };
 
   return (
-    <main className="wrap grid">
-      <section className="card">
-        <div className="card-head">
-          <span className="role-badge role-receive">{t('badge.receive')}</span>
-          <h2>{t('welcome.receiveTitle')}</h2>
-        </div>
-        <form onSubmit={open} autoComplete="off">
-          <label htmlFor="welcome-key">{t('welcome.keyLabel')}</label>
-          <input
+    <CardGrid>
+      <Panel>
+        <PanelHead>
+          <RoleBadge tone="receive" label={t('badge.receive')} />
+          <Typography variant="h2">{t('welcome.receiveTitle')}</Typography>
+        </PanelHead>
+        <Stack component="form" spacing={2} onSubmit={open} autoComplete="off">
+          <TextField
             id="welcome-key"
             required
-            spellCheck="false"
+            label={t('welcome.keyLabel')}
             placeholder={t('welcome.keyPlaceholder')}
             value={key}
             onChange={(event) => setKey(event.target.value)}
+            slotProps={{ htmlInput: { spellCheck: false } }}
           />
-          <button className="primary" type="submit" disabled={busy}>{t('welcome.open')}</button>
-        </form>
-        <p className="hint">{t('welcome.linkHint')}</p>
-        {error && <div className="alert error">{error}</div>}
-      </section>
+          <Button variant="contained" type="submit" fullWidth disabled={busy}>
+            {t('welcome.open')}
+          </Button>
+        </Stack>
+        <Hint>{t('welcome.linkHint')}</Hint>
+        {error && <Alert severity="error">{error}</Alert>}
+      </Panel>
 
-      <section className="card">
-        <div className="card-head">
-          <span className="role-badge role-share">{t('badge.share')}</span>
-          <h2>{t('welcome.shareTitle')}</h2>
-        </div>
-        <p className="hint">
-          <Trans i18nKey="welcome.shareIntro" components={{ code: <code className="inline" /> }} />
-        </p>
+      <Panel>
+        <PanelHead>
+          <RoleBadge tone="share" label={t('badge.share')} />
+          <Typography variant="h2">{t('welcome.shareTitle')}</Typography>
+        </PanelHead>
+        <Hint>
+          <Trans i18nKey="welcome.shareIntro" components={{ code: <InlineCode /> }} />
+        </Hint>
         <CopyRow text={command} />
-        <p className="hint">
-          <Trans i18nKey="welcome.shareOutro" components={{ strong: <strong /> }} />
-        </p>
-        <details className="advanced">
-          <summary>{t('welcome.clone')}</summary>
+        <Hint>
+          <Trans i18nKey="welcome.shareOutro" components={{ strong: <Box component="strong" sx={{ fontWeight: 700 }} /> }} />
+        </Hint>
+        <Expandable divided summary={t('welcome.clone')}>
           <CopyRow text={cloneCommand} />
-        </details>
-      </section>
-    </main>
+        </Expandable>
+      </Panel>
+    </CardGrid>
   );
 }

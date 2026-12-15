@@ -7,8 +7,8 @@ const crypto = require('crypto');
 const { URL } = require('url');
 
 const {
-  DevShareAgent,
-  DevShareReceiver,
+  createAgent,
+  createReceiver,
   parseShareInput,
   isPortFree,
   createSession,
@@ -43,34 +43,34 @@ const MAX_LOG = 200;
  * port, or write the hosts file. This one is same-origin with a local backend,
  * so it can do all three.
  */
-class DevShareConsole {
-  constructor({ port = 4040, gateway = 'http://localhost:8080' } = {}) {
-    this.port = port;
-    this.defaultGateway = gateway;
+function createConsole({ port = 4040, gateway = 'http://localhost:8080' } = {}) {
+  // Public on purpose: the CLI, the HTTP layer and the tests read and set these.
+  const self = {
+    port,
+    defaultGateway: gateway,
     // Without this token any page you visit could drive this server.
-    this.token = crypto.randomBytes(24).toString('base64url');
-    this.shares = new Map();
-    this.receives = new Map();
-    this.server = null;
+    token: crypto.randomBytes(24).toString('base64url'),
+    shares: new Map(),
+    receives: new Map(),
+    server: null,
     // Set once this console is reachable through the gateway, so its own page
     // served from there counts as same-origin. Null until that succeeds.
-    this.publicOrigin = null;
-    this.publicUrl = null;
-  }
-
-  get url() {
-    return `http://127.0.0.1:${this.port}/?token=${this.token}`;
-  }
+    publicOrigin: null,
+    publicUrl: null,
+    get url() {
+      return `http://127.0.0.1:${self.port}/?token=${self.token}`;
+    }
+  };
 
   /* ------------------------------------------------------------ shares */
 
-  async startShare({ target, gateway }) {
+  async function startShare({ target, gateway }) {
     const localUrl = new URL(normaliseTarget(target));
     if (!['http:', 'https:'].includes(localUrl.protocol)) {
       throw new Error('Local target must be http:// or https://');
     }
 
-    const resolved = normaliseGateway(gateway || this.defaultGateway);
+    const resolved = normaliseGateway(gateway || self.defaultGateway);
     const session = await createSession(resolved.httpUrl, localUrl.toString());
 
     const id = crypto.randomBytes(6).toString('hex');
@@ -90,7 +90,7 @@ class DevShareConsole {
       error: null
     };
 
-    const agent = new DevShareAgent({
+    const agent = createAgent({
       gatewayUrl: resolved.wsUrl,
       sessionId: session.sessionId,
       shareKey: session.shareKey,
@@ -119,31 +119,31 @@ class DevShareConsole {
     });
 
     record.agent = agent;
-    this.shares.set(id, record);
+    self.shares.set(id, record);
     agent.connect();
-    return this.describeShare(record);
+    return describeShare(record);
   }
 
-  stopShare(id) {
-    const record = this.shares.get(id);
+  function stopShare(id) {
+    const record = self.shares.get(id);
     if (!record) throw new Error('No such share');
     record.status = 'stopped';
     record.agent.stop();
-    this.shares.delete(id);
+    self.shares.delete(id);
     return { stopped: true };
   }
 
-  describeShare(record) {
+  function describeShare(record) {
     const { agent, log, ...rest } = record;
     return { ...rest, log: log.slice(0, 25) };
   }
 
   /* ---------------------------------------------------------- receives */
 
-  async startReceive({
+  async function startReceive({
     link, gateway, port, hostname, confirmPublic, installMkcert, lan, https, cert, key
   }) {
-    const { gatewayUrl, shareKey } = parseShareInput(link, gateway || this.defaultGateway);
+    const { gatewayUrl, shareKey } = parseShareInput(link, gateway || self.defaultGateway);
 
     let host = null;
     if (hostname) {
@@ -185,7 +185,7 @@ class DevShareConsole {
       })
       : null;
 
-    const receiver = new DevShareReceiver({
+    const receiver = createReceiver({
       gatewayUrl,
       shareKey,
       port: localPort,
@@ -246,8 +246,8 @@ class DevShareConsole {
     });
 
     record.receiver = receiver;
-    this.receives.set(id, record);
-    return this.describeReceive(record);
+    self.receives.set(id, record);
+    return describeReceive(record);
   }
 
   /**
@@ -255,8 +255,8 @@ class DevShareConsole {
    * @param {{keepHosts?: boolean}} [options] keepHosts leaves the mapping in
    *   the hosts file, for when the user has been asked and said to keep it.
    */
-  async stopReceive(id, { keepHosts = false } = {}) {
-    const record = this.receives.get(id);
+  async function stopReceive(id, { keepHosts = false } = {}) {
+    const record = self.receives.get(id);
     if (!record) throw new Error('No such receiver');
 
     if (record.hostsAdded && !keepHosts) {
@@ -269,31 +269,31 @@ class DevShareConsole {
     }
 
     await record.receiver.stop();
-    this.receives.delete(id);
+    self.receives.delete(id);
     return { stopped: true };
   }
 
-  describeReceive(record) {
+  function describeReceive(record) {
     const { receiver, log, ...rest } = record;
     return { ...rest, log: log.slice(0, 25) };
   }
 
   /* ------------------------------------------------------------- state */
 
-  state() {
+  function state() {
     return {
-      defaultGateway: this.defaultGateway,
+      defaultGateway: self.defaultGateway,
       platform: process.platform,
       hostsPath: hosts.hostsPath(),
       canWriteHosts: safely(() => hosts.canWrite(), false),
       hostsEntries: safely(() => hosts.listEntries(), []),
-      shares: [...this.shares.values()].map((r) => this.describeShare(r)),
-      receives: [...this.receives.values()].map((r) => this.describeReceive(r))
+      shares: [...self.shares.values()].map((r) => describeShare(r)),
+      receives: [...self.receives.values()].map((r) => describeReceive(r))
     };
   }
 
   /** Probe common ports so the UI can offer what is actually running. */
-  async scan() {
+  async function scan() {
     const results = await Promise.all(
       COMMON_DEV_PORTS.map(async (port) => ({
         port,
@@ -307,15 +307,19 @@ class DevShareConsole {
    * Stop everything cleanly, including any hosts entries we own.
    * @param {{keepHosts?: boolean}} [options]
    */
-  async shutdown({ keepHosts = false } = {}) {
-    for (const id of [...this.receives.keys()]) {
-      try { await this.stopReceive(id, { keepHosts }); } catch { /* best effort */ }
+  async function shutdown({ keepHosts = false } = {}) {
+    for (const id of [...self.receives.keys()]) {
+      try { await stopReceive(id, { keepHosts }); } catch { /* best effort */ }
     }
-    for (const id of [...this.shares.keys()]) {
-      try { this.stopShare(id); } catch { /* best effort */ }
+    for (const id of [...self.shares.keys()]) {
+      try { stopShare(id); } catch { /* best effort */ }
     }
-    if (this.server) await new Promise((r) => this.server.close(r));
+    if (self.server) await new Promise((r) => self.server.close(r));
   }
+
+  return Object.assign(self, {
+    startShare, stopShare, startReceive, stopReceive, state, scan, shutdown
+  });
 }
 
 const safely = (fn, fallback) => {
@@ -359,16 +363,36 @@ const hostAllowed = (req) => {
   return ['127.0.0.1', 'localhost', '[::1]', '::1'].includes(host);
 };
 
-const serveStatic = (res, relativePath, extraHeaders = {}) => {
+/**
+ * The build writes .br and .gz copies beside each file (web/vite.config.mjs).
+ * Send the smallest one this browser accepts; fall back to the plain file.
+ */
+const PRECOMPRESSED = [['br', '.br'], ['gzip', '.gz']];
+
+const pickEncoding = (req, filePath) => {
+  const accepts = String(req.headers['accept-encoding'] || '');
+  for (const [encoding, suffix] of PRECOMPRESSED) {
+    if (new RegExp(`\\b${encoding}\\b`).test(accepts) && fs.existsSync(filePath + suffix)) {
+      return { file: filePath + suffix, encoding };
+    }
+  }
+  return { file: filePath, encoding: null };
+};
+
+const serveStatic = (req, res, relativePath, extraHeaders = {}) => {
   const safe = path.normalize(relativePath).replace(/^(\.\.[/\\])+/, '');
   const filePath = path.join(PUBLIC_DIR, safe);
   if (!filePath.startsWith(PUBLIC_DIR)) { res.writeHead(403); res.end('Forbidden'); return; }
 
-  fs.readFile(filePath, (error, data) => {
+  const { file, encoding } = pickEncoding(req, filePath);
+  fs.readFile(file, (error, data) => {
     if (error) { res.writeHead(404); res.end('Not found'); return; }
     res.writeHead(200, {
+      // The type of the original, not of its .br / .gz copy.
       'content-type': MIME[path.extname(filePath)] || 'application/octet-stream',
       'cache-control': 'no-cache',
+      vary: 'accept-encoding',
+      ...(encoding && { 'content-encoding': encoding }),
       ...extraHeaders
     });
     res.end(data);
@@ -408,7 +432,7 @@ const originAllowed = (req, port, publicOrigin = null) => {
 };
 
 const createConsoleServer = (options = {}) => {
-  const console_ = new DevShareConsole(options);
+  const console_ = createConsole(options);
 
   const server = http.createServer(async (req, res) => {
     if (!hostAllowed(req)) {
@@ -429,7 +453,7 @@ const createConsoleServer = (options = {}) => {
           `${COOKIE_NAME}=${encodeURIComponent(console_.token)}; ` +
           'Path=/; HttpOnly; SameSite=Strict; Max-Age=86400';
       }
-      serveStatic(res, url.pathname === '/' ? 'index.html' : url.pathname.slice(1), headers);
+      serveStatic(req, res, url.pathname === '/' ? 'index.html' : url.pathname.slice(1), headers);
       return;
     }
 
@@ -500,4 +524,4 @@ const createConsoleServer = (options = {}) => {
   return console_;
 };
 
-module.exports = { DevShareConsole, createConsoleServer, COMMON_DEV_PORTS };
+module.exports = { createConsole, createConsoleServer, COMMON_DEV_PORTS };

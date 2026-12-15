@@ -92,28 +92,28 @@ test('generates a usable certificate and caches it', async () => {
 });
 
 test('the receiver reports an https URL when given a certificate', () => {
-  const { DevShareReceiver } = require('../apps/agent/src/receiver');
+  const { createReceiver } = require('../apps/agent/src/receiver');
 
-  const plain = new DevShareReceiver({
+  const plain = createReceiver({
     gatewayUrl: 'http://localhost:8080', shareKey: 'k', port: 3000
   });
   assert.strictEqual(plain.localUrl(), 'http://localhost:3000');
 
-  const secure = new DevShareReceiver({
+  const secure = createReceiver({
     gatewayUrl: 'http://localhost:8080', shareKey: 'k', port: 4201,
     hostname: 'myapp.local', tls: { key: 'k', cert: 'c' }
   });
   assert.strictEqual(secure.localUrl(), 'https://myapp.local:4201');
 
   // 443 is the default for https and must be omitted.
-  const onDefault = new DevShareReceiver({
+  const onDefault = createReceiver({
     gatewayUrl: 'http://localhost:8080', shareKey: 'k', port: 443,
     hostname: 'myapp.local', tls: { key: 'k', cert: 'c' }
   });
   assert.strictEqual(onDefault.localUrl(), 'https://myapp.local');
 
   // ...but 443 is NOT a default for plain http.
-  const httpOn443 = new DevShareReceiver({
+  const httpOn443 = createReceiver({
     gatewayUrl: 'http://localhost:8080', shareKey: 'k', port: 443, hostname: 'myapp.local'
   });
   assert.strictEqual(httpOn443.localUrl(), 'http://myapp.local:443');

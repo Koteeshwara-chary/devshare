@@ -18,136 +18,133 @@ const RECONNECT_MAX_MS = 30 * 1000;
 /**
  * Runs on the sharer's machine. Holds one outbound WebSocket to the gateway
  * and replays whatever the gateway sends against the local dev server.
+ *
+ * Returns an EventEmitter with connect() and stop(). Events: connecting,
+ * registered, rejected, request, local-error, socket-error, disconnected,
+ * reconnecting, fatal.
  */
-class DevShareAgent extends EventEmitter {
-  constructor({ gatewayUrl, sessionId, shareKey, localUrl }) {
-    super();
-    this.gatewayUrl = String(gatewayUrl).replace(/\/+$/, '');
-    this.sessionId = sessionId;
-    this.shareKey = shareKey;
-    this.localUrl = new URL(localUrl);
-    this.socket = null;
-    this.stopped = false;
-    this.attempts = 0;
-    /** @type {Map<string, import('http').ClientRequest>} */
-    this.inFlight = new Map();
-    /** @type {Map<string, WebSocket>} */
-    this.localSockets = new Map();
-  }
+function createAgent({ gatewayUrl, sessionId, shareKey, localUrl: local }) {
+  const agent = new EventEmitter();
+  const tunnelUrl = String(gatewayUrl).replace(/\/+$/, '');
+  const localUrl = new URL(local);
+  const transport = localUrl.protocol === 'https:' ? https : http;
+  // Default port must follow the scheme, not always be 80.
+  const localPort = localUrl.port
+    ? Number(localUrl.port)
+    : (localUrl.protocol === 'https:' ? 443 : 80);
 
-  get transport() {
-    return this.localUrl.protocol === 'https:' ? https : http;
-  }
+  let socket = null;
+  let stopped = false;
+  let attempts = 0;
+  let retryTimer = null;
+  /** @type {Map<string, import('http').ClientRequest>} */
+  const inFlight = new Map();
+  /** @type {Map<string, WebSocket>} */
+  const localSockets = new Map();
 
-  /** Default port must follow the scheme, not always be 80. */
-  get localPort() {
-    if (this.localUrl.port) return Number(this.localUrl.port);
-    return this.localUrl.protocol === 'https:' ? 443 : 80;
-  }
+  function connect() {
+    if (stopped) return;
 
-  connect() {
-    if (this.stopped) return;
+    const url = `${tunnelUrl}/tunnel`;
+    agent.emit('connecting', url);
 
-    const url = `${this.gatewayUrl}/tunnel`;
-    this.emit('connecting', url);
+    socket = new WebSocket(url);
 
-    this.socket = new WebSocket(url);
-
-    this.socket.on('open', () => {
-      this.attempts = 0;
-      this.socket.send(encodeMessage(AGENT.REGISTER, {
-        sessionId: this.sessionId,
-        shareKey: this.shareKey,
-        localUrl: this.localUrl.toString()
+    socket.on('open', () => {
+      attempts = 0;
+      socket.send(encodeMessage(AGENT.REGISTER, {
+        sessionId,
+        shareKey,
+        localUrl: localUrl.toString()
       }));
     });
 
-    this.socket.on('message', (data) => {
+    socket.on('message', (data) => {
       let message;
       try {
         message = decodeMessage(data);
       } catch {
         return;
       }
-      this.handleMessage(message);
+      handleMessage(message);
     });
 
-    this.socket.on('close', (code, reason) => {
-      this.cleanupAll();
-      this.emit('disconnected', code, reason ? reason.toString() : '');
+    socket.on('close', (code, reason) => {
+      cleanupAll();
+      agent.emit('disconnected', code, reason ? reason.toString() : '');
       // 1008 means the gateway rejected the credentials; retrying is futile.
       if (code === 1008) {
-        this.stopped = true;
-        this.emit('fatal', 'Gateway rejected this session. Generate a new share key.');
+        stopped = true;
+        agent.emit('fatal', 'Gateway rejected this session. Generate a new share key.');
         return;
       }
-      this.scheduleReconnect();
+      scheduleReconnect();
     });
 
-    this.socket.on('error', (error) => {
-      this.emit('socket-error', error);
+    socket.on('error', (error) => {
+      agent.emit('socket-error', error);
     });
   }
 
-  scheduleReconnect() {
-    if (this.stopped) return;
+  function scheduleReconnect() {
+    if (stopped) return;
     const delay = Math.min(
-      RECONNECT_BASE_MS * 2 ** this.attempts,
+      RECONNECT_BASE_MS * 2 ** attempts,
       RECONNECT_MAX_MS
     );
-    this.attempts += 1;
-    this.emit('reconnecting', delay);
-    this.retryTimer = setTimeout(() => this.connect(), delay);
-    if (typeof this.retryTimer.unref === 'function') this.retryTimer.unref();
+    attempts += 1;
+    agent.emit('reconnecting', delay);
+    retryTimer = setTimeout(() => connect(), delay);
+    if (typeof retryTimer.unref === 'function') retryTimer.unref();
   }
 
-  stop() {
-    this.stopped = true;
-    clearTimeout(this.retryTimer);
-    this.cleanupAll();
-    if (this.socket) {
-      try { this.socket.close(1000, 'Agent stopped'); } catch { /* noop */ }
+  function stop() {
+    stopped = true;
+    clearTimeout(retryTimer);
+    cleanupAll();
+    if (socket) {
+      try { socket.close(1000, 'Agent stopped'); } catch { /* noop */ }
     }
   }
 
-  cleanupAll() {
-    for (const request of this.inFlight.values()) request.destroy();
-    this.inFlight.clear();
-    for (const ws of this.localSockets.values()) {
+  function cleanupAll() {
+    for (const request of inFlight.values()) request.destroy();
+    inFlight.clear();
+    for (const ws of localSockets.values()) {
       try { ws.close(); } catch { /* noop */ }
     }
-    this.localSockets.clear();
+    localSockets.clear();
   }
 
-  send(type, payload) {
-    if (!this.socket || this.socket.readyState !== WebSocket.OPEN) return;
-    this.socket.send(encodeMessage(type, payload));
+  function send(type, payload) {
+    if (!socket || socket.readyState !== WebSocket.OPEN) return;
+    socket.send(encodeMessage(type, payload));
   }
 
-  handleMessage(message) {
+  function handleMessage(message) {
     switch (message.type) {
       case GATEWAY.REGISTERED:
-        this.emit('registered', message.sessionId);
+        agent.emit('registered', message.sessionId);
         return;
       case GATEWAY.REJECTED:
-        this.emit('rejected', message.reason);
+        agent.emit('rejected', message.reason);
         return;
       case GATEWAY.HTTP_REQUEST:
-        this.handleHttpRequest(message);
+        handleHttpRequest(message);
         return;
       case GATEWAY.HTTP_ABORT: {
-        const request = this.inFlight.get(message.requestId);
+        const request = inFlight.get(message.requestId);
         if (request) {
           request.destroy();
-          this.inFlight.delete(message.requestId);
+          inFlight.delete(message.requestId);
         }
         return;
       }
       case GATEWAY.WS_CONNECT:
-        this.handleWsConnect(message);
+        handleWsConnect(message);
         return;
       case GATEWAY.WS_DATA: {
-        const ws = this.localSockets.get(message.socketId);
+        const ws = localSockets.get(message.socketId);
         if (!ws || ws.readyState !== WebSocket.OPEN) return;
         ws.send(Buffer.from(message.data || '', 'base64'), {
           binary: Boolean(message.binary)
@@ -155,9 +152,9 @@ class DevShareAgent extends EventEmitter {
         return;
       }
       case GATEWAY.WS_CLOSE: {
-        const ws = this.localSockets.get(message.socketId);
+        const ws = localSockets.get(message.socketId);
         if (!ws) return;
-        this.localSockets.delete(message.socketId);
+        localSockets.delete(message.socketId);
         try { ws.close(message.code || 1000); } catch { /* noop */ }
         return;
       }
@@ -166,21 +163,21 @@ class DevShareAgent extends EventEmitter {
     }
   }
 
-  handleHttpRequest(message) {
-    this.emit('request', message.method, message.path);
+  function handleHttpRequest(message) {
+    agent.emit('request', message.method, message.path);
 
     const body = Buffer.from(message.body || '', 'base64');
-    const headers = { ...message.headers, host: this.localUrl.host };
+    const headers = { ...message.headers, host: localUrl.host };
 
     // We buffered the body, so any inherited framing header is now wrong.
     delete headers['transfer-encoding'];
     delete headers['content-length'];
     if (body.length > 0) headers['content-length'] = String(body.length);
 
-    const request = this.transport.request(
+    const request = transport.request(
       {
-        hostname: this.localUrl.hostname,
-        port: this.localPort,
+        hostname: localUrl.hostname,
+        port: localPort,
         path: message.path,
         method: message.method,
         headers
@@ -188,39 +185,39 @@ class DevShareAgent extends EventEmitter {
       (response) => {
         // Stream the response back instead of buffering it, so SSE,
         // long polls and large downloads work.
-        this.send(AGENT.HTTP_HEAD, {
+        send(AGENT.HTTP_HEAD, {
           requestId: message.requestId,
           status: response.statusCode,
           headers: response.headers
         });
 
         response.on('data', (chunk) => {
-          this.send(AGENT.HTTP_CHUNK, {
+          send(AGENT.HTTP_CHUNK, {
             requestId: message.requestId,
             data: chunk.toString('base64')
           });
         });
 
         response.on('end', () => {
-          this.inFlight.delete(message.requestId);
-          this.send(AGENT.HTTP_END, { requestId: message.requestId });
+          inFlight.delete(message.requestId);
+          send(AGENT.HTTP_END, { requestId: message.requestId });
         });
 
         response.on('error', () => {
-          this.inFlight.delete(message.requestId);
-          this.send(AGENT.HTTP_END, { requestId: message.requestId });
+          inFlight.delete(message.requestId);
+          send(AGENT.HTTP_END, { requestId: message.requestId });
         });
       }
     );
 
-    this.inFlight.set(message.requestId, request);
+    inFlight.set(message.requestId, request);
 
     request.on('error', (error) => {
-      this.inFlight.delete(message.requestId);
-      this.emit('local-error', error);
-      this.send(AGENT.HTTP_ERROR, {
+      inFlight.delete(message.requestId);
+      agent.emit('local-error', error);
+      send(AGENT.HTTP_ERROR, {
         requestId: message.requestId,
-        message: `cannot reach ${this.localUrl.origin} (${error.code || error.message})`
+        message: `cannot reach ${localUrl.origin} (${error.code || error.message})`
       });
     });
 
@@ -228,9 +225,9 @@ class DevShareAgent extends EventEmitter {
     request.end();
   }
 
-  handleWsConnect(message) {
-    const target = new URL(message.path || '/', this.localUrl);
-    target.protocol = this.localUrl.protocol === 'https:' ? 'wss:' : 'ws:';
+  function handleWsConnect(message) {
+    const target = new URL(message.path || '/', localUrl);
+    target.protocol = localUrl.protocol === 'https:' ? 'wss:' : 'ws:';
 
     const headers = { ...message.headers };
     // `ws` sets its own handshake headers; passing these through breaks it.
@@ -249,10 +246,10 @@ class DevShareAgent extends EventEmitter {
       local = new WebSocket(
         target.toString(),
         protocols ? String(protocols).split(',').map((p) => p.trim()) : undefined,
-        { headers, origin: this.localUrl.origin }
+        { headers, origin: localUrl.origin }
       );
     } catch (error) {
-      this.send(AGENT.WS_CLOSE, {
+      send(AGENT.WS_CLOSE, {
         socketId: message.socketId,
         code: 1011,
         reason: error.message
@@ -260,14 +257,14 @@ class DevShareAgent extends EventEmitter {
       return;
     }
 
-    this.localSockets.set(message.socketId, local);
+    localSockets.set(message.socketId, local);
 
     local.on('open', () => {
-      this.send(AGENT.WS_OPEN, { socketId: message.socketId });
+      send(AGENT.WS_OPEN, { socketId: message.socketId });
     });
 
     local.on('message', (data, isBinary) => {
-      this.send(AGENT.WS_DATA, {
+      send(AGENT.WS_DATA, {
         socketId: message.socketId,
         data: Buffer.from(data).toString('base64'),
         binary: isBinary
@@ -275,8 +272,8 @@ class DevShareAgent extends EventEmitter {
     });
 
     local.on('close', (code, reason) => {
-      this.localSockets.delete(message.socketId);
-      this.send(AGENT.WS_CLOSE, {
+      localSockets.delete(message.socketId);
+      send(AGENT.WS_CLOSE, {
         socketId: message.socketId,
         code,
         reason: reason ? reason.toString() : ''
@@ -284,14 +281,16 @@ class DevShareAgent extends EventEmitter {
     });
 
     local.on('error', () => {
-      this.localSockets.delete(message.socketId);
-      this.send(AGENT.WS_CLOSE, {
+      localSockets.delete(message.socketId);
+      send(AGENT.WS_CLOSE, {
         socketId: message.socketId,
         code: 1011,
         reason: 'local websocket error'
       });
     });
   }
+
+  return Object.assign(agent, { connect, stop });
 }
 
-module.exports = DevShareAgent;
+module.exports = createAgent;

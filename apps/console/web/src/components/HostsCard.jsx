@@ -1,6 +1,10 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import Alert from '@mui/material/Alert';
+import Typography from '@mui/material/Typography';
 import { api } from '../api';
+import { GhostButton } from './common';
+import { Empty, Entry, EntryHead, EntryList, EntryTitle, Hint, Panel, PanelHead, RoleBadge } from './ui';
 
 export default function HostsCard({ data, refresh }) {
   const { t } = useTranslation();
@@ -22,32 +26,32 @@ export default function HostsCard({ data, refresh }) {
   };
 
   return (
-    <section className="card span-all">
-      <div className="card-head">
-        <span className="role-badge role-hosts">{t('badge.system')}</span>
-        <h2>{t('hosts.title')}</h2>
-      </div>
-      <p className="hint">{data.hostsPath}</p>
+    <Panel wide>
+      <PanelHead>
+        <RoleBadge tone="hosts" label={t('badge.system')} />
+        <Typography variant="h2">{t('hosts.title')}</Typography>
+      </PanelHead>
+      <Hint>{data.hostsPath}</Hint>
 
-      <div className="list">
+      <EntryList>
         {entries.length === 0
-          ? <p className="empty">{t('hosts.empty')}</p>
+          ? <Empty>{t('hosts.empty')}</Empty>
           : entries.map((entry) => (
-            <div className="entry" key={`${entry.ip} ${entry.hostname}`}>
-              <div className="entry-head">
-                <span className="entry-title">{`${entry.ip}  ${entry.hostname}`}</span>
-                <span className="hint">
+            <Entry key={`${entry.ip} ${entry.hostname}`}>
+              <EntryHead sx={{ mb: 0 }}>
+                <EntryTitle>{`${entry.ip}  ${entry.hostname}`}</EntryTitle>
+                <Hint component="span" sx={{ m: 0 }}>
                   {entry.pid ? t('hosts.pid', { pid: entry.pid }) : t('hosts.untagged')}
-                </span>
-              </div>
-            </div>
+                </Hint>
+              </EntryHead>
+            </Entry>
           ))}
-      </div>
+      </EntryList>
 
-      {error && <div className="alert error">{error}</div>}
-      <button className="ghost" type="button" disabled={busy || entries.length === 0} onClick={clean}>
+      {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
+      <GhostButton disabled={busy || entries.length === 0} onClick={clean}>
         {t('hosts.clean')}
-      </button>
-    </section>
+      </GhostButton>
+    </Panel>
   );
 }

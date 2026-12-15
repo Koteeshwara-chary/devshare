@@ -1,6 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
+import { compression } from 'vite-plugin-compression2';
 
 /**
  * The console's page. Source here, built into ../public, which is what both
@@ -18,10 +19,22 @@ const GATEWAY = 'http://localhost:8080';
 export default defineConfig({
   root: here('.'),
   base: '/',
-  plugins: [react()],
+  plugins: [
+    react(),
+    // Writes app.js.br / app.js.gz (and so on) next to each built file. Both
+    // servers send the smallest one the browser accepts; see serveStatic in
+    // apps/console/src/server.js and apps/gateway/src/server.js.
+    compression({
+      algorithms: ['brotliCompress', 'gzip'],
+      threshold: 1024
+    })
+  ],
   build: {
     outDir: here('../public'),
     emptyOutDir: true,
+    // Every browser that can run this page understands modern syntax, so
+    // nothing needs down-levelling (which only adds bytes).
+    target: 'es2022',
     rollupOptions: {
       output: {
         entryFileNames: 'app.js',

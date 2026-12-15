@@ -16,39 +16,29 @@ const { URL } = require('url');
  * This is what makes the shared app behave like a local one: same-origin
  * relative URLs, cookies that actually stick, and no gateway path prefix.
  */
-class DevShareReceiver extends EventEmitter {
-  constructor({ gatewayUrl, shareKey, port, hostname, bindAll = false, tls = null }) {
-    super();
-    this.gateway = new URL(gatewayUrl);
-    this.shareKey = shareKey;
-    this.port = port;
-    this.hostname = hostname || null;
-    this.bindAll = bindAll;
-    // { key, cert } serves the shared app over HTTPS locally, which real
-    // apps need for service workers, WebCrypto and Secure cookies.
-    this.tls = tls;
-    this.cookie = null;
-    this.server = null;
-  }
+function createReceiver({ gatewayUrl, shareKey, port, hostname, bindAll = false, tls = null }) {
+  const receiver = new EventEmitter();
+  const gateway = new URL(gatewayUrl);
+  const host = hostname || null;
+  // `tls` ({ key, cert }) serves the shared app over HTTPS locally, which
+  // real apps need for service workers, WebCrypto and Secure cookies.
+  const transport = gateway.protocol === 'https:' ? https : http;
+  const gatewayPort = gateway.port
+    ? Number(gateway.port)
+    : (gateway.protocol === 'https:' ? 443 : 80);
 
-  get transport() {
-    return this.gateway.protocol === 'https:' ? https : http;
-  }
-
-  get gatewayPort() {
-    if (this.gateway.port) return Number(this.gateway.port);
-    return this.gateway.protocol === 'https:' ? 443 : 80;
-  }
+  let cookie = null;
+  let server = null;
 
   /** Exchange the share key for the session cookie the gateway expects. */
-  redeem() {
+  function redeem() {
     return new Promise((resolve, reject) => {
       const target = new URL(
-        `/s/${encodeURIComponent(this.shareKey)}`,
-        this.gateway
+        `/s/${encodeURIComponent(shareKey)}`,
+        gateway
       );
 
-      const request = this.transport.request(
+      const request = transport.request(
         target,
         { method: 'GET', timeout: 15000 },
         (response) => {
@@ -68,15 +58,15 @@ class DevShareReceiver extends EventEmitter {
             return;
           }
 
-          this.cookie = setCookie[0].split(';')[0];
-          resolve(this.cookie);
+          cookie = setCookie[0].split(';')[0];
+          resolve(cookie);
         }
       );
 
       request.on('timeout', () =>
-        request.destroy(new Error(`Timed out reaching ${this.gateway.origin}`)));
+        request.destroy(new Error(`Timed out reaching ${gateway.origin}`)));
       request.on('error', (error) => reject(new Error(
-        `Cannot reach the gateway at ${this.gateway.origin} ` +
+        `Cannot reach the gateway at ${gateway.origin} ` +
         `(${error.code || error.message})`
       )));
       request.end();
@@ -84,36 +74,36 @@ class DevShareReceiver extends EventEmitter {
   }
 
   /** Headers for the hop to the gateway. */
-  upstreamHeaders(req) {
+  function upstreamHeaders(req) {
     const headers = { ...req.headers };
 
     // The gateway routes by cookie, and must see its own Host.
-    headers.host = this.gateway.host;
-    headers.cookie = this.cookie;
+    headers.host = gateway.host;
+    headers.cookie = cookie;
 
     // We are the origin the browser thinks it is talking to.
     delete headers['accept-encoding'];
     return headers;
   }
 
-  handleRequest(req, res) {
+  function handleRequest(req, res) {
     const options = {
-      protocol: this.gateway.protocol,
-      hostname: this.gateway.hostname,
-      port: this.gatewayPort,
+      protocol: gateway.protocol,
+      hostname: gateway.hostname,
+      port: gatewayPort,
       method: req.method,
       path: req.url,
-      headers: this.upstreamHeaders(req)
+      headers: upstreamHeaders(req)
     };
 
-    const upstream = this.transport.request(options, (response) => {
-      this.emit('request', req.method, req.url, response.statusCode);
+    const upstream = transport.request(options, (response) => {
+      receiver.emit('request', req.method, req.url, response.statusCode);
       res.writeHead(response.statusCode, response.headers);
       response.pipe(res);
     });
 
     upstream.on('error', (error) => {
-      this.emit('proxy-error', error);
+      receiver.emit('proxy-error', error);
       if (res.headersSent) { res.end(); return; }
       res.writeHead(502, { 'content-type': 'text/plain; charset=utf-8' });
       res.end(
@@ -128,13 +118,13 @@ class DevShareReceiver extends EventEmitter {
    * Relay WebSocket upgrades by replaying the handshake upstream and then
    * piping raw sockets, so hot reload and app sockets pass through untouched.
    */
-  handleUpgrade(req, socket, head) {
-    const headers = this.upstreamHeaders(req);
+  function handleUpgrade(req, socket, head) {
+    const headers = upstreamHeaders(req);
 
-    const upstream = this.transport.request({
-      protocol: this.gateway.protocol,
-      hostname: this.gateway.hostname,
-      port: this.gatewayPort,
+    const upstream = transport.request({
+      protocol: gateway.protocol,
+      hostname: gateway.hostname,
+      port: gatewayPort,
       method: req.method,
       path: req.url,
       headers
@@ -157,7 +147,7 @@ class DevShareReceiver extends EventEmitter {
       upstreamSocket.pipe(socket);
       socket.pipe(upstreamSocket);
 
-      this.emit('websocket', req.url);
+      receiver.emit('websocket', req.url);
     });
 
     upstream.on('response', () => socket.destroy());
@@ -167,32 +157,32 @@ class DevShareReceiver extends EventEmitter {
     upstream.end();
   }
 
-  async start() {
-    await this.redeem();
+  async function start() {
+    await redeem();
 
-    this.server = this.tls
+    server = tls
       ? https.createServer(
-        { key: this.tls.key, cert: this.tls.cert },
-        (req, res) => this.handleRequest(req, res)
+        { key: tls.key, cert: tls.cert },
+        (req, res) => handleRequest(req, res)
       )
-      : http.createServer((req, res) => this.handleRequest(req, res));
-    this.server.on('upgrade', (req, socket, head) =>
-      this.handleUpgrade(req, socket, head));
+      : http.createServer((req, res) => handleRequest(req, res));
+    server.on('upgrade', (req, socket, head) =>
+      handleUpgrade(req, socket, head));
 
-    const bindAddress = this.bindAll ? '0.0.0.0' : '127.0.0.1';
+    const bindAddress = bindAll ? '0.0.0.0' : '127.0.0.1';
 
     await new Promise((resolve, reject) => {
       const onError = (error) => {
         if (error.code === 'EADDRINUSE') {
           reject(new Error(
-            `Port ${this.port} is already in use on this machine. ` +
+            `Port ${port} is already in use on this machine. ` +
             'Stop whatever is using it, or pass a different --port.'
           ));
           return;
         }
         if (['EACCES', 'EPERM'].includes(error.code)) {
           reject(new Error(
-            `Not allowed to listen on port ${this.port}. ` +
+            `Not allowed to listen on port ${port}. ` +
             'Ports below 1024 may need elevated rights.'
           ));
           return;
@@ -200,32 +190,34 @@ class DevShareReceiver extends EventEmitter {
         reject(error);
       };
 
-      this.server.once('error', onError);
-      this.server.listen(this.port, bindAddress, () => {
-        this.server.removeListener('error', onError);
+      server.once('error', onError);
+      server.listen(port, bindAddress, () => {
+        server.removeListener('error', onError);
         resolve();
       });
     });
 
-    return this.localUrl();
+    return localUrl();
   }
 
-  localUrl() {
-    const scheme = this.tls ? 'https' : 'http';
-    const host = this.hostname || 'localhost';
-    const defaultPort = this.tls ? 443 : 80;
-    const isDefaultPort = Number(this.port) === defaultPort;
-    return `${scheme}://${host}${isDefaultPort ? '' : `:${this.port}`}`;
+  function localUrl() {
+    const scheme = tls ? 'https' : 'http';
+    const name = host || 'localhost';
+    const defaultPort = tls ? 443 : 80;
+    const isDefaultPort = Number(port) === defaultPort;
+    return `${scheme}://${name}${isDefaultPort ? '' : `:${port}`}`;
   }
 
-  stop() {
+  function stop() {
     return new Promise((resolve) => {
-      if (!this.server) { resolve(); return; }
-      this.server.close(() => resolve());
+      if (!server) { resolve(); return; }
+      server.close(() => resolve());
       // Don't let lingering keep-alive sockets hold shutdown open.
-      this.server.closeAllConnections?.();
+      server.closeAllConnections?.();
     });
   }
+
+  return Object.assign(receiver, { start, stop, localUrl });
 }
 
 /** Accept either a full share link or a bare key. */
@@ -262,4 +254,4 @@ const isPortFree = (port, host = '127.0.0.1') => new Promise((resolve) => {
   socket.on('error', () => done(true));
 });
 
-module.exports = { DevShareReceiver, parseShareInput, isPortFree };
+module.exports = { createReceiver, parseShareInput, isPortFree };

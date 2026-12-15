@@ -15,7 +15,7 @@ process.env.PORT = process.env.TEST_GATEWAY_PORT || '8781';
 process.env.SESSION_OFFLINE_GRACE_MS = '60000';
 
 const { server } = require('../apps/gateway/src/server');
-const DevShareAgent = require('../apps/agent/src/agent');
+const createAgent = require('../apps/agent/src/agent');
 
 const GATEWAY_PORT = Number(process.env.PORT);
 const LOCAL_PORT = Number(process.env.TEST_LOCAL_PORT || 8782);
@@ -117,7 +117,7 @@ test('full share -> receive round trip', async (t) => {
   assert.strictEqual(JSON.parse(pending.body).status, 'pending');
 
   // 3. Agent connects.
-  agent = new DevShareAgent({
+  agent = createAgent({
     gatewayUrl: `ws://127.0.0.1:${GATEWAY_PORT}`,
     sessionId,
     shareKey,
@@ -172,7 +172,7 @@ test('share key survives an agent disconnect and reconnect', async () => {
   });
   const { sessionId, shareKey } = JSON.parse(created.body);
 
-  const first = new DevShareAgent({
+  const first = createAgent({
     gatewayUrl: `ws://127.0.0.1:${GATEWAY_PORT}`,
     sessionId,
     shareKey,
@@ -197,7 +197,7 @@ test('share key survives an agent disconnect and reconnect', async () => {
   assert.strictEqual(resolved.status, 200, 'share key still valid while offline');
 
   // And the same key must let the agent back in.
-  const second = new DevShareAgent({
+  const second = createAgent({
     gatewayUrl: `ws://127.0.0.1:${GATEWAY_PORT}`,
     sessionId,
     shareKey,
